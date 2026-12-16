@@ -1,12 +1,15 @@
 # VORTEX — бэкенд
 
-Репозиторий серверной части любительской лиги по CS2. Приложение пока не инициализировано.
+Сервер любительской лиги по CS2. Node.js 22.18.0, npm, NestJS 11, TypeScript 5.9 в строгом режиме, Prisma 7.10.1 с адаптером pg, PostgreSQL 18 в Docker Compose.
 
 ## Работа с проектом
 
 - Перед работой прочитай `../AGENTS.md`, если он доступен.
 - Проверь состояние Git и сохрани изменения пользователя.
-- После инициализации проекта укажи здесь фактический стек и команды запуска и проверки из конфигурации проекта.
+- Для первого запуска подготовь локальный `.env` по README. Не выводи секреты в журнал. Используй `npm ci`, `npm run db:up` и `npm run start:dev`. При остановке через `npm run db:down` сохраняй том.
+- Префикс API — `/api/v1`. Проверяй готовность через `GET /api/v1/health`. Swagger доступен в development по `/api/docs`.
+- Локальные проверки — `npm run format:check`, `npm run lint`, `npm run typecheck`, `npm test`, `npm run test:e2e` с запущенным PostgreSQL, `npm run build`. Для форматирования используй `npm run format`.
+- Проверяй схему через `npm run db:validate`. Для изменений используй `npm run db:migrate -- --name <имя>` и `npm run db:generate`. Сгенерированный клиент в `src/generated/prisma/` не редактируй. Для применения готовых миграций используй `npm run db:deploy`.
 
 ## Архитектура
 
