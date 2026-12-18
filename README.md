@@ -42,10 +42,13 @@ npm run start:dev
 
 ## Проверки и сборка
 
+`npm run check` последовательно запускает проверку форматирования, ESLint, проверку типов и схемы Prisma, модульные и e2e-тесты и сборку. Отдельные команды можно запускать по мере работы.
+
 ```sh
 npm run format:check
 npm run lint
 npm run typecheck
+npm run db:validate
 npm test
 npm run test:e2e
 npm run build
@@ -55,3 +58,11 @@ npm run start:prod
 Для форматирования используйте `npm run format`. E2E-тесты требуют запущенной базы. Jest использует флаг Node.js `--experimental-vm-modules` для загрузки Prisma и может выводить предупреждение.
 
 Команда `start:prod` запускает собранный JavaScript. Для производственного режима задайте `NODE_ENV=production` в окружении процесса до запуска.
+
+## Pre-commit
+
+Один раз для каждого клона выполните из корня бэкенда `git config --local core.hooksPath .githooks`. Git будет запускать `npm run check` перед коммитом и остановит коммит при первой ошибке. Проверки читают текущее рабочее дерево. Команда `git hook run pre-commit` запускает тот же хук вручную.
+
+Перед коммитом подготовьте локальный `.env` по инструкции выше и запустите PostgreSQL через `npm run db:up`, чтобы e2e-тесты могли подключиться к базе.
+
+При добавлении файла хука в Git задайте ему исполняемый режим командой `git add --chmod=+x -- .githooks/pre-commit`. Режим сохранится в коммите и будет доступен в новых клонах.

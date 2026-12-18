@@ -1,0 +1,50 @@
+import { Body, Controller, Post } from '@nestjs/common';
+import {
+  ApiBadRequestResponse,
+  ApiConflictResponse,
+  ApiCreatedResponse,
+  ApiOperation,
+  ApiTags,
+} from '@nestjs/swagger';
+import { AuthService } from './auth.service';
+import { RegisterDto } from './dto/register.dto';
+
+@ApiTags('Auth')
+@Controller('auth')
+export class AuthController {
+  constructor(private readonly auth: AuthService) {}
+
+  @Post('register')
+  @ApiOperation({ summary: 'Регистрация нового аккаунта' })
+  @ApiCreatedResponse({
+    description: 'Аккаунт создан',
+    schema: {
+      type: 'object',
+      required: ['id', 'email', 'nickname'],
+      properties: {
+        id: { type: 'integer' },
+        email: { type: 'string', format: 'email' },
+        nickname: { type: 'string' },
+      },
+    },
+  })
+  @ApiBadRequestResponse({ description: 'Некорректные данные регистрации' })
+  @ApiConflictResponse({
+    description: 'Электронная почта или никнейм уже заняты',
+    schema: {
+      type: 'object',
+      required: ['statusCode', 'message', 'error'],
+      properties: {
+        statusCode: { type: 'integer', example: 409 },
+        message: {
+          type: 'string',
+          enum: ['Электронная почта уже используется', 'Никнейм уже занят'],
+        },
+        error: { type: 'string', example: 'Conflict' },
+      },
+    },
+  })
+  register(@Body() dto: RegisterDto) {
+    return this.auth.register(dto);
+  }
+}
