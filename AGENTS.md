@@ -11,6 +11,7 @@
 - Для первого запуска подготовь локальный `.env` по README. Не выводи секреты в журнал. Используй `npm ci`, `npm run db:up` и `npm run start:dev`. При остановке через `npm run db:down` сохраняй том.
 - Префикс API — `/api/v1`. Проверяй готовность через `GET /api/v1/health`. Swagger доступен в development по `/api/docs`.
 - Локальные проверки — `npm run format:check`, `npm run lint`, `npm run typecheck`, `npm test`, `npm run test:e2e` с запущенным PostgreSQL, `npm run build`. Для форматирования используй `npm run format`.
+- Для каждой новой функции агент пишет или обновляет автоматизированные тесты по критериям приёмки. Полный набор проверок запускай через `npm run check`. После настройки по README pre-commit запускает тот же набор.
 - Проверяй схему через `npm run db:validate`. Для изменений используй `npm run db:migrate -- --name <имя>` и `npm run db:generate`. Сгенерированный клиент в `src/generated/prisma/` не редактируй. Для применения готовых миграций используй `npm run db:deploy`.
 
 ## Архитектура
