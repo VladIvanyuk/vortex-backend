@@ -1,14 +1,27 @@
-import { Injectable, NotImplementedException } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import { UsersService } from '../users/users.service';
 import type { RegisterDto } from './dto/register.dto';
+import { PasswordService } from './password.service';
 
 @Injectable()
 export class AuthService {
-  constructor(private readonly users: UsersService) {}
+  constructor(
+    private readonly users: UsersService,
+    private readonly passwordService: PasswordService,
+  ) {}
 
-  register(dto: RegisterDto): never {
-    // Временная заглушка до подключения создания аккаунта.
-    void dto;
-    throw new NotImplementedException('Создание аккаунта пока не подключено');
+  async register(dto: RegisterDto) {
+    this.passwordService.assertPasswordsMatch(
+      dto.password,
+      dto.confirmPassword,
+    );
+
+    const hashedPassword = await this.passwordService.hash(dto.password);
+
+    return this.users.create({
+      email: dto.email,
+      nickname: dto.nickname,
+      passwordHash: hashedPassword,
+    });
   }
 }

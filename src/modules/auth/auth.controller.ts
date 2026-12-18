@@ -1,7 +1,8 @@
 import { Body, Controller, Post } from '@nestjs/common';
 import {
   ApiBadRequestResponse,
-  ApiNotImplementedResponse,
+  ApiConflictResponse,
+  ApiCreatedResponse,
   ApiOperation,
   ApiTags,
 } from '@nestjs/swagger';
@@ -15,8 +16,34 @@ export class AuthController {
 
   @Post('register')
   @ApiOperation({ summary: 'Регистрация нового аккаунта' })
+  @ApiCreatedResponse({
+    description: 'Аккаунт создан',
+    schema: {
+      type: 'object',
+      required: ['id', 'email', 'nickname'],
+      properties: {
+        id: { type: 'integer' },
+        email: { type: 'string', format: 'email' },
+        nickname: { type: 'string' },
+      },
+    },
+  })
   @ApiBadRequestResponse({ description: 'Некорректные данные регистрации' })
-  @ApiNotImplementedResponse({ description: 'Создание аккаунта не подключено' })
+  @ApiConflictResponse({
+    description: 'Электронная почта или никнейм уже заняты',
+    schema: {
+      type: 'object',
+      required: ['statusCode', 'message', 'error'],
+      properties: {
+        statusCode: { type: 'integer', example: 409 },
+        message: {
+          type: 'string',
+          enum: ['Электронная почта уже используется', 'Никнейм уже занят'],
+        },
+        error: { type: 'string', example: 'Conflict' },
+      },
+    },
+  })
   register(@Body() dto: RegisterDto) {
     return this.auth.register(dto);
   }
