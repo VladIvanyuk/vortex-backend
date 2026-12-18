@@ -6,6 +6,7 @@ import {
   ApiOperation,
   ApiTags,
 } from '@nestjs/swagger';
+import { RegistrationErrorCode } from '../users/types/registration-error-code.enum';
 import { AuthService } from './auth.service';
 import { RegisterDto } from './dto/register.dto';
 
@@ -33,12 +34,16 @@ export class AuthController {
     description: 'Электронная почта или никнейм уже заняты',
     schema: {
       type: 'object',
-      required: ['statusCode', 'message', 'error'],
+      required: ['statusCode', 'code', 'message', 'error'],
       properties: {
         statusCode: { type: 'integer', example: 409 },
+        code: {
+          type: 'string',
+          enum: Object.values(RegistrationErrorCode),
+        },
         message: {
           type: 'string',
-          enum: ['Электронная почта уже используется', 'Никнейм уже занят'],
+          example: 'Электронная почта уже используется',
         },
         error: { type: 'string', example: 'Conflict' },
       },

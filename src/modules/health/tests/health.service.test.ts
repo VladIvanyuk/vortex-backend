@@ -1,7 +1,7 @@
 import { Test } from '@nestjs/testing';
 import { ServiceUnavailableException } from '@nestjs/common';
-import { PrismaService } from '../../infrastructure/prisma/prisma.service';
-import { HealthService } from './health.service';
+import { PrismaService } from '../../../infrastructure/prisma/prisma.service';
+import { HealthService } from '../health.service';
 
 describe('HealthService', () => {
   const query = jest.fn();

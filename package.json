@@ -7,17 +7,17 @@
   "license": "UNLICENSED",
   "scripts": {
     "build": "nest build",
-    "format": "prettier --write src test prisma.config.ts",
+    "format": "prettier --write src jest-e2e.json prisma.config.ts",
     "start": "nest start",
     "start:dev": "nest start --watch",
     "start:debug": "nest start --debug --watch",
     "start:prod": "node dist/main",
-    "lint": "eslint src test prisma.config.ts",
+    "lint": "eslint src prisma.config.ts",
     "test": "jest",
     "test:watch": "jest --watch",
     "test:cov": "jest --coverage",
     "test:debug": "node --inspect-brk -r tsconfig-paths/register -r ts-node/register node_modules/.bin/jest --runInBand",
-    "test:e2e": "node --experimental-vm-modules node_modules/jest/bin/jest.js --config ./test/jest-e2e.json --runInBand",
+    "test:e2e": "node --experimental-vm-modules node_modules/jest/bin/jest.js --config ./jest-e2e.json --runInBand",
     "db:up": "docker compose up -d --wait postgres",
     "db:down": "docker compose down",
     "db:logs": "docker compose logs -f postgres",
@@ -27,7 +27,7 @@
     "db:deploy": "prisma migrate deploy",
     "db:validate": "prisma validate",
     "typecheck": "tsc --noEmit",
-    "format:check": "prettier --check src test prisma.config.ts",
+    "format:check": "prettier --check src jest-e2e.json prisma.config.ts",
     "check": "npm run format:check && npm run lint && npm run typecheck && npm run db:validate && npm test && npm run test:e2e && npm run build",
     "postinstall": "npm run db:generate"
   },
@@ -82,13 +82,17 @@
       "ts"
     ],
     "rootDir": "src",
-    "testRegex": ".*\\.spec\\.ts$",
+    "testMatch": [
+      "<rootDir>/**/tests/**/*.test.ts",
+      "!**/*.e2e.test.ts"
+    ],
     "transform": {
       "^.+\\.(t|j)s$": "ts-jest"
     },
     "collectCoverageFrom": [
       "**/*.(t|j)s",
-      "!generated/**"
+      "!generated/**",
+      "!**/tests/**"
     ],
     "coverageDirectory": "../coverage",
     "testEnvironment": "node"

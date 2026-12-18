@@ -1,6 +1,7 @@
 import { ConflictException, Injectable } from '@nestjs/common';
 import { Prisma, type User } from '../../generated/prisma/client';
 import { PrismaService } from '../../infrastructure/prisma/prisma.service';
+import { RegistrationErrorCode } from './types/registration-error-code.enum';
 
 type CreateUserInput = Pick<User, 'nickname' | 'email' | 'passwordHash'>;
 
@@ -29,10 +30,20 @@ export class UsersService {
 
       if (!matches.length) throw error;
       if (matches.some((user) => user.email === email)) {
-        throw new ConflictException('Электронная почта уже используется');
+        throw new ConflictException({
+          statusCode: 409,
+          code: RegistrationErrorCode.EmailAlreadyExists,
+          message: 'Электронная почта уже используется',
+          error: 'Conflict',
+        });
       }
 
-      throw new ConflictException('Никнейм уже занят');
+      throw new ConflictException({
+        statusCode: 409,
+        code: RegistrationErrorCode.NicknameAlreadyExists,
+        message: 'Никнейм уже занят',
+        error: 'Conflict',
+      });
     }
   }
 }

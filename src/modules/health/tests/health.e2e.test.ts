@@ -2,8 +2,8 @@ import { Test } from '@nestjs/testing';
 import type { INestApplication } from '@nestjs/common';
 import type { Server } from 'node:http';
 import request from 'supertest';
-import { AppModule } from '../src/app.module';
-import { configureApp } from '../src/configure-app';
+import { AppModule } from '../../../app.module';
+import { configureApp } from '../../../configure-app';
 
 describe('Health API (PostgreSQL)', () => {
   let app: INestApplication;
