@@ -1,18 +1,42 @@
 import { ConflictException, Injectable } from '@nestjs/common';
-import { Prisma, type User } from '../../generated/prisma/client';
+import {
+  EmailVerificationToken,
+  Prisma,
+  type User,
+} from '../../generated/prisma/client';
 import { PrismaService } from '../../infrastructure/prisma/prisma.service';
 import { RegistrationErrorCode } from './types/registration-error-code.enum';
 
-type CreateUserInput = Pick<User, 'nickname' | 'email' | 'passwordHash'>;
-
+type CreateUserInput = Pick<User, 'nickname' | 'email' | 'passwordHash'> & {
+  emailVerificationToken: Pick<
+    EmailVerificationToken,
+    'tokenHash' | 'expiresAt'
+  >;
+};
 @Injectable()
 export class UsersService {
   constructor(private readonly prisma: PrismaService) {}
 
-  async create({ email, nickname, passwordHash }: CreateUserInput) {
+  async create({
+    email,
+    nickname,
+    passwordHash,
+    emailVerificationToken,
+  }: CreateUserInput) {
     try {
+      const { tokenHash, expiresAt } = emailVerificationToken;
       return await this.prisma.user.create({
-        data: { email, nickname, passwordHash },
+        data: {
+          email,
+          nickname,
+          passwordHash,
+          emailVerificationToken: {
+            create: {
+              tokenHash,
+              expiresAt,
+            },
+          },
+        },
         select: { id: true, email: true, nickname: true },
       });
     } catch (error) {

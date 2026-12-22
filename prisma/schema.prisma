@@ -10,11 +10,20 @@ datasource db {
 }
 
 model User {
-  id              Int       @id @default(autoincrement())
-  email           String    @unique
-  nickname        String    @unique @db.Citext
-  passwordHash    String
-  emailVerifiedAt DateTime?
-  createdAt       DateTime  @default(now())
-  updatedAt       DateTime  @updatedAt
+  id                     Int                     @id @default(autoincrement())
+  email                  String                  @unique
+  nickname               String                  @unique @db.Citext
+  passwordHash           String
+  emailVerifiedAt        DateTime?
+  createdAt              DateTime                @default(now())
+  updatedAt              DateTime                @updatedAt
+  emailVerificationToken EmailVerificationToken?
+}
+
+model EmailVerificationToken {
+  userId    Int      @id
+  tokenHash String   @unique
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
 }

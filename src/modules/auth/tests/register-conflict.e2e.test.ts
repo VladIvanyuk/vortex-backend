@@ -6,6 +6,7 @@ import { AppModule } from '../../../app.module';
 import { configureApp } from '../../../configure-app';
 import { Prisma } from '../../../generated/prisma/client';
 import { PrismaService } from '../../../infrastructure/prisma/prisma.service';
+import { VerificationEmailService } from '../services/verification-email.service';
 
 describe('POST /api/v1/auth/register (registration conflicts)', () => {
   let app: INestApplication;
@@ -19,11 +20,14 @@ describe('POST /api/v1/auth/register (registration conflicts)', () => {
     confirmPassword: password,
   };
   const user = { create: jest.fn(), findMany: jest.fn() };
+  const sendVerificationEmail = jest.fn();
 
   beforeAll(async () => {
     const module = await Test.createTestingModule({ imports: [AppModule] })
       .overrideProvider(PrismaService)
       .useValue({ user })
+      .overrideProvider(VerificationEmailService)
+      .useValue({ sendVerificationEmail })
       .compile();
     app = module.createNestApplication();
     configureApp(app);
@@ -39,6 +43,7 @@ describe('POST /api/v1/auth/register (registration conflicts)', () => {
     { conflict: 'nickname', matches: [other], code: 'NICKNAME_ALREADY_EXISTS' },
     { conflict: 'both', matches: [other, email], code: 'EMAIL_ALREADY_EXISTS' },
   ])('returns a stable code for $conflict', async ({ matches, code }) => {
+    sendVerificationEmail.mockClear();
     user.create.mockRejectedValueOnce(
       new Prisma.PrismaClientKnownRequestError('Unique constraint failed', {
         code: 'P2002',
@@ -54,6 +59,7 @@ describe('POST /api/v1/auth/register (registration conflicts)', () => {
 
     const { message, ...details } = response.body as Record<string, unknown>;
     expect(message).toMatch(/\S/);
+    expect(sendVerificationEmail).not.toHaveBeenCalled();
     expect(details).toEqual({
       statusCode: 409,
       code,
