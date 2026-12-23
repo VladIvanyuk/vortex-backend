@@ -21,6 +21,29 @@ type CreateUserInput = Pick<User, 'nickname' | 'email' | 'passwordHash'> & {
 export class UsersService {
   constructor(private readonly prisma: PrismaService) {}
 
+  async findForLogin(
+    email: string,
+  ): Promise<Pick<User, 'id' | 'passwordHash' | 'emailVerifiedAt'> | null> {
+    const user = await this.prisma.user
+      .findUnique({
+        where: {
+          email,
+        },
+        select: {
+          id: true,
+          passwordHash: true,
+          emailVerifiedAt: true,
+        },
+      })
+      .catch((error) => {
+        throw error;
+      });
+
+    if (!user) return null;
+
+    return user;
+  }
+
   async create({
     email,
     nickname,
