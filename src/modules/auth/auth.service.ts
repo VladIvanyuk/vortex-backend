@@ -11,7 +11,7 @@ export class AuthService {
   private readonly logger = new Logger(AuthService.name);
 
   constructor(
-    private readonly users: UsersService,
+    private readonly usersService: UsersService,
     private readonly passwordService: PasswordService,
     private readonly hashService: HashService,
     private readonly verificationTokens: EmailVerificationTokenService,
@@ -28,7 +28,7 @@ export class AuthService {
 
     const emailVerificationToken = this.verificationTokens.issue();
 
-    const createdUser = await this.users.create({
+    const createdUser = await this.usersService.create({
       email: dto.email,
       nickname: dto.nickname,
       passwordHash: hashedPassword,
@@ -50,8 +50,33 @@ export class AuthService {
     return createdUser;
   }
 
+  async validateCredentials(
+    email: string,
+    password: string,
+  ): Promise<{ id: number; emailVerifiedAt: Date | null } | null> {
+    const user = await this.usersService.findForLogin(email);
+
+    if (!user) {
+      return null;
+    }
+
+    if (!user?.passwordHash) return null;
+
+    const isPassVerified = await this.hashService.verifyPassword(
+      user.passwordHash,
+      password,
+    );
+
+    if (!isPassVerified) return null;
+
+    return {
+      id: user.id,
+      emailVerifiedAt: user.emailVerifiedAt,
+    };
+  }
+
   async verifyEmail(token: string): Promise<void> {
     const tokenHash = this.hashService.hashEmailToken(token);
-    await this.users.verifyUserEmail(tokenHash);
+    await this.usersService.verifyUserEmail(tokenHash);
   }
 }
