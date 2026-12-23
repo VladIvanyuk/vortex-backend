@@ -12,7 +12,7 @@ jest.mock('nodemailer', () => ({
   },
 }));
 
-describe('VerificationEmailService', () => {
+describe('Отправка письма подтверждения', () => {
   const config = {
     FRONTEND_ORIGIN: 'https://players.example.test:8443',
     SMTP_HOST: 'smtp.example.test',
@@ -37,7 +37,7 @@ describe('VerificationEmailService', () => {
     service = module.get(VerificationEmailService);
   });
 
-  it('uses the configured SMTP server and a single recipient', async () => {
+  it('Использует заданный сервер SMTP и одного получателя', async () => {
     await service.sendVerificationEmail(input);
 
     expect(mockCreateTransport).toHaveBeenCalledWith(
@@ -56,7 +56,7 @@ describe('VerificationEmailService', () => {
     expect(message.subject).not.toContain(input.token);
   });
 
-  it('puts the token only in the verification link fragment', async () => {
+  it('Помещает токен только во фрагмент ссылки', async () => {
     await service.sendVerificationEmail(input);
 
     const [{ text }] = mockSendMail.mock.calls[0];
@@ -66,7 +66,7 @@ describe('VerificationEmailService', () => {
     expect(text).toContain('24');
   });
 
-  it('reports SMTP failure without exposing the original error', async () => {
+  it('Скрывает исходную ошибку при сбое SMTP', async () => {
     mockSendMail.mockRejectedValueOnce(new Error('SMTP: ' + input.token));
 
     await expect(service.sendVerificationEmail(input)).rejects.toThrow(

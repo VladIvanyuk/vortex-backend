@@ -9,7 +9,7 @@ import { PrismaService } from '../../../infrastructure/prisma/prisma.service';
 import { AuthService } from '../auth.service';
 import { EmailVerificationTokenService } from '../services/email-verification-token.service';
 
-describe('POST /api/v1/auth/verify-email', () => {
+describe('Подтверждение почты по одноразовой ссылке', () => {
   let app: INestApplication;
   let prisma: PrismaService;
   let tokens: EmailVerificationTokenService;
@@ -72,7 +72,7 @@ describe('POST /api/v1/auth/verify-email', () => {
       .send(body);
   }
 
-  it('confirms only the owner and rejects reuse', async () => {
+  it('Подтверждает почту владельца и отклоняет повтор', async () => {
     const owner = await fixture();
     const other = await fixture();
     const untouched = await state(other.id);
@@ -88,7 +88,7 @@ describe('POST /api/v1/auth/verify-email', () => {
     expect(await state(other.id)).toEqual(untouched);
   });
 
-  it('returns the same safe error for expired and unknown tokens', async () => {
+  it('Одинаково отклоняет истёкший и неизвестный токены', async () => {
     const expired = await fixture(new Date(Date.now() - 1000));
     const unknown = tokens.issue();
     const first = await verify({ token: expired.token }).expect(400);
@@ -99,7 +99,7 @@ describe('POST /api/v1/auth/verify-email', () => {
     expect((await state(expired.id)).emailVerifiedAt).toBeNull();
   });
 
-  it('rolls back token deletion if the owner is already verified', async () => {
+  it('Откатывает удаление токена, если почта уже подтверждена', async () => {
     const date = new Date('2025-01-01T00:00:00Z');
     const owner = await fixture(undefined, date);
     const before = await state(owner.id);
@@ -108,7 +108,7 @@ describe('POST /api/v1/auth/verify-email', () => {
     expect(await state(owner.id)).toEqual(before);
   });
 
-  it('accepts only one concurrent request for the same token', async () => {
+  it('Принимает только один из двух одновременных запросов', async () => {
     const { id, token } = await fixture();
     const results = await Promise.all([verify({ token }), verify({ token })]);
     expect(results.map((result) => result.status).sort()).toEqual([204, 400]);
@@ -117,7 +117,7 @@ describe('POST /api/v1/auth/verify-email', () => {
     expect(saved.emailVerificationToken).toBeNull();
   });
 
-  it('rejects a supplied userId without consuming the token', async () => {
+  it('Отклоняет запрос с userId и сохраняет токен', async () => {
     const { id, token } = await fixture();
     const before = await state(id);
     await verify({ token, userId: id }).expect(400);
@@ -125,14 +125,14 @@ describe('POST /api/v1/auth/verify-email', () => {
   });
 
   it.each([
-    {},
-    { token: null },
-    { token: 123 },
-    { token: '' },
-    { token: 'A'.repeat(42) },
-    { token: 'A'.repeat(44) },
-    { token: 'A'.repeat(42) + '=' },
-  ])('rejects malformed input %#', async (body) => {
+    { reason: 'поле отсутствует', body: {} },
+    { reason: 'передан null', body: { token: null } },
+    { reason: 'передано число', body: { token: 123 } },
+    { reason: 'строка пуста', body: { token: '' } },
+    { reason: 'токен слишком короткий', body: { token: 'A'.repeat(42) } },
+    { reason: 'токен слишком длинный', body: { token: 'A'.repeat(44) } },
+    { reason: 'есть знак равенства', body: { token: 'A'.repeat(42) + '=' } },
+  ])('Отклоняет запрос, если $reason', async ({ body }) => {
     const handler = jest.spyOn(app.get(AuthService), 'verifyEmail');
     await verify(body).expect(400);
     expect(handler).not.toHaveBeenCalled();

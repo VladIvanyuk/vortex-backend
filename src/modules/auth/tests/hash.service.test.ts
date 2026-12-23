@@ -1,10 +1,10 @@
 import { InternalServerErrorException } from '@nestjs/common';
 import { HashService } from '../services/hash.service';
 
-describe('HashService passwords', () => {
+describe('Хеширование и проверка пароля', () => {
   const service = new HashService();
 
-  it('accepts the original password and rejects a different one', async () => {
+  it('Принимает исходный пароль и отклоняет изменённый', async () => {
     const password = ' Test-only-123 ';
     const hash = await service.hashPassword(password);
 
@@ -13,7 +13,7 @@ describe('HashService passwords', () => {
     expect(await service.verifyPassword(hash, password.trim())).toBe(false);
   });
 
-  it('handles a malformed stored hash as a server error', async () => {
+  it('Считает повреждённый хеш ошибкой сервера', async () => {
     await expect(
       service.verifyPassword('invalid-hash', 'Test-only-123'),
     ).rejects.toBeInstanceOf(InternalServerErrorException);

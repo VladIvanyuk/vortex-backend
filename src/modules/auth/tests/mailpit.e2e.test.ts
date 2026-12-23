@@ -1,7 +1,7 @@
 import 'dotenv/config';
 import { z } from 'zod';
 
-// Only inspect the local inbox after an explicit browser registration.
+// Проверяем локальный ящик после регистрации через браузер.
 const email = process.env.MAILPIT_EMAIL;
 const checkDelivery = email ? it : it.skip;
 
@@ -10,11 +10,11 @@ async function readMailpit(path: string): Promise<unknown> {
     redirect: 'error',
     signal: AbortSignal.timeout(2000),
   });
-  if (!response.ok) throw new Error(`Mailpit HTTP ${response.status}`);
+  if (!response.ok) throw new Error(`Ошибка Mailpit, HTTP ${response.status}`);
   return response.json();
 }
 
-checkDelivery('receives one VORTEX email in Mailpit', async () => {
+checkDelivery('Mailpit получает одно письмо от VORTEX', async () => {
   const recipient = z.email().parse(email);
   const query = encodeURIComponent('to:' + recipient);
   const address = z.object({ Address: z.string() });
@@ -40,7 +40,7 @@ checkDelivery('receives one VORTEX email in Mailpit', async () => {
   const words = mail.Text.split(/\s+/);
   const links = words.filter((part) => part.startsWith(prefix));
 
-  // Keep the email body and the live token out of Jest failure messages.
+  // Не выводим текст письма и действующий токен при сбое теста.
   expect(mail.To).toEqual([{ Address: recipient }]);
   expect(mail.From.Address).toBe(sender);
   expect(mail.Subject.includes('VORTEX')).toBe(true);

@@ -3,7 +3,7 @@ import { ServiceUnavailableException } from '@nestjs/common';
 import { PrismaService } from '../../../infrastructure/prisma/prisma.service';
 import { HealthService } from '../health.service';
 
-describe('HealthService', () => {
+describe('Проверка состояния сервера', () => {
   const query = jest.fn();
   let health: HealthService;
   beforeEach(async () => {
@@ -15,15 +15,15 @@ describe('HealthService', () => {
     }).compile();
     health = module.get(HealthService);
   });
-  it('reports a successful probe', async () => {
+  it('Сообщает об успешном подключении к базе', async () => {
     query.mockResolvedValueOnce([{}]);
     await expect(health.check()).resolves.toEqual({
       status: 'ok',
       database: 'up',
     });
   });
-  it('hides connection errors', async () => {
-    query.mockRejectedValueOnce(new Error('private connection details'));
+  it('Скрывает подробности ошибки подключения', async () => {
+    query.mockRejectedValueOnce(new Error('данные подключения'));
     const failure: unknown = await health
       .check()
       .catch((error: unknown) => error);

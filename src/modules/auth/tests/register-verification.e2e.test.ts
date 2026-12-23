@@ -9,7 +9,7 @@ import { PrismaService } from '../../../infrastructure/prisma/prisma.service';
 import { EmailVerificationTokenService } from '../services/email-verification-token.service';
 import { VerificationEmailService } from '../services/verification-email.service';
 
-describe('POST /api/v1/auth/register (email verification)', () => {
+describe('Подтверждение почты при регистрации', () => {
   let app: INestApplication;
   let prisma: PrismaService;
   let tokens: EmailVerificationTokenService;
@@ -73,7 +73,7 @@ describe('POST /api/v1/auth/register (email verification)', () => {
     await app.close();
   });
 
-  it('stores the digest and expiry without exposing them', async () => {
+  it('Сохраняет хеш и срок действия, не раскрывая их в ответе', async () => {
     const input = account();
     const { email, nickname } = input;
     const { token, tokenHash, expiresAt } = tokens.issue();
@@ -94,7 +94,7 @@ describe('POST /api/v1/auth/register (email verification)', () => {
     expect(response.body).toEqual({ id: saved?.id, email, nickname });
   });
 
-  it('sends the issued token once after the account is committed', async () => {
+  it('Отправляет токен один раз после сохранения аккаунта', async () => {
     const input = account();
     const issued = tokens.issue();
     jest.spyOn(tokens, 'issue').mockReturnValueOnce(issued);
@@ -114,11 +114,11 @@ describe('POST /api/v1/auth/register (email verification)', () => {
     expect(visibleHash).toBe(issued.tokenHash);
   });
 
-  it('keeps the account and public response on SMTP failure', async () => {
+  it('Сохраняет аккаунт и ответ 201 при сбое SMTP', async () => {
     const input = account();
     const issued = tokens.issue();
     jest.spyOn(tokens, 'issue').mockReturnValueOnce(issued);
-    sendVerificationEmail.mockRejectedValueOnce(new Error('SMTP offline'));
+    sendVerificationEmail.mockRejectedValueOnce(new Error('Сбой SMTP'));
 
     const response = await register(input).expect(201);
     const saved = await findAccount(input.email);
@@ -135,7 +135,7 @@ describe('POST /api/v1/auth/register (email verification)', () => {
     });
   });
 
-  it('rolls back the new account on a digest collision', async () => {
+  it('Отменяет создание аккаунта при совпадении хешей', async () => {
     const owner = account();
     const other = account();
     const issued = tokens.issue();
@@ -153,7 +153,7 @@ describe('POST /api/v1/auth/register (email verification)', () => {
     expect(await findAccount(owner.email)).toEqual(original);
   });
 
-  it('preserves the original token on duplicate registration', async () => {
+  it('Сохраняет исходный токен при повторной регистрации', async () => {
     const input = account();
     await register(input).expect(201);
     const original = await findAccount(input.email);
@@ -166,7 +166,7 @@ describe('POST /api/v1/auth/register (email verification)', () => {
     expect(await findAccount(input.email)).toEqual(original);
   });
 
-  it('rejects mismatched passwords before issuing a token', async () => {
+  it('Отклоняет разные пароли до выпуска токена', async () => {
     const input = account();
     const issue = jest.spyOn(tokens, 'issue');
 

@@ -2,14 +2,14 @@ import { createHash } from 'node:crypto';
 import { EmailVerificationTokenService } from '../services/email-verification-token.service';
 import { HashService } from '../services/hash.service';
 
-describe('EmailVerificationTokenService.issue', () => {
+describe('Выпуск токена подтверждения почты', () => {
   const service = new EmailVerificationTokenService(new HashService());
 
   afterEach(() => {
     jest.useRealTimers();
   });
 
-  it('encodes 32 bytes as unpadded base64url', () => {
+  it('Кодирует 32 байта в Base64URL без дополнения', () => {
     const { token } = service.issue();
 
     expect(token).toMatch(/^[A-Za-z0-9_-]{43}$/);
@@ -18,13 +18,13 @@ describe('EmailVerificationTokenService.issue', () => {
     expect(bytes.toString('base64url')).toBe(token);
   });
 
-  it('returns the SHA-256 digest of the exact string in the link', () => {
+  it('Вычисляет SHA-256 от точной строки токена из ссылки', () => {
     const { token, tokenHash } = service.issue();
 
     expect(tokenHash).toBe(createHash('sha256').update(token).digest('hex'));
   });
 
-  it('issues distinct tokens even within the same millisecond', () => {
+  it('Выдаёт разные токены даже в одну миллисекунду', () => {
     jest.useFakeTimers();
     const first = service.issue();
     const second = service.issue();
@@ -33,7 +33,7 @@ describe('EmailVerificationTokenService.issue', () => {
     expect(second.tokenHash).not.toBe(first.tokenHash);
   });
 
-  it('expires 24 hours after each issuance, including across years', () => {
+  it('Отсчитывает 24 часа от выдачи даже при смене года', () => {
     jest.useFakeTimers({ now: new Date('2026-12-31T23:59:59.999Z') });
     const first = service.issue();
     jest.advanceTimersByTime(1);

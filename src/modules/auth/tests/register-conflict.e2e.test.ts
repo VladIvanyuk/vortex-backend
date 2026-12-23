@@ -8,7 +8,7 @@ import { Prisma } from '../../../generated/prisma/client';
 import { PrismaService } from '../../../infrastructure/prisma/prisma.service';
 import { VerificationEmailService } from '../services/verification-email.service';
 
-describe('POST /api/v1/auth/register (registration conflicts)', () => {
+describe('Конфликты при регистрации', () => {
   let app: INestApplication;
   const email = 'player@example.com';
   const other = 'other@example.com';
@@ -39,10 +39,22 @@ describe('POST /api/v1/auth/register (registration conflicts)', () => {
   });
 
   it.each([
-    { conflict: 'email', matches: [email], code: 'EMAIL_ALREADY_EXISTS' },
-    { conflict: 'nickname', matches: [other], code: 'NICKNAME_ALREADY_EXISTS' },
-    { conflict: 'both', matches: [other, email], code: 'EMAIL_ALREADY_EXISTS' },
-  ])('returns a stable code for $conflict', async ({ matches, code }) => {
+    {
+      conflict: 'почта занята',
+      matches: [email],
+      code: 'EMAIL_ALREADY_EXISTS',
+    },
+    {
+      conflict: 'никнейм занят',
+      matches: [other],
+      code: 'NICKNAME_ALREADY_EXISTS',
+    },
+    {
+      conflict: 'заняты оба поля',
+      matches: [other, email],
+      code: 'EMAIL_ALREADY_EXISTS',
+    },
+  ])('Возвращает ожидаемый код, если $conflict', async ({ matches, code }) => {
     sendVerificationEmail.mockClear();
     user.create.mockRejectedValueOnce(
       new Prisma.PrismaClientKnownRequestError('Unique constraint failed', {

@@ -3,7 +3,7 @@ import { randomBytes, randomInt } from 'node:crypto';
 import { Client } from 'pg';
 import { databaseUrl } from '../../../config/env.validation';
 
-describe('EmailVerificationToken (PostgreSQL)', () => {
+describe('Хранение токенов подтверждения в PostgreSQL', () => {
   const db = new Client({
     connectionString: databaseUrl(process.env),
     connectionTimeoutMillis: 3000,
@@ -13,7 +13,7 @@ describe('EmailVerificationToken (PostgreSQL)', () => {
   let userId: number;
 
   async function createUser() {
-    // Explicit negative IDs leave the development user sequence untouched.
+    // Отрицательные ID не меняют счётчик пользователей в локальной базе.
     const id = -randomInt(1, 2147483647);
     await db.query(
       `INSERT INTO "User" (id, email, nickname, "passwordHash", "updatedAt")
@@ -49,7 +49,7 @@ describe('EmailVerificationToken (PostgreSQL)', () => {
     await db.end();
   });
 
-  it('stores only the owner, digest and timestamps', async () => {
+  it('Хранит только ID владельца, хеш и две даты', async () => {
     const tokenHash = hash();
     await insertToken(userId, tokenHash);
     const result = await db.query(
@@ -71,14 +71,14 @@ describe('EmailVerificationToken (PostgreSQL)', () => {
     ]);
   });
 
-  it('rejects a second token for the same user', async () => {
+  it('Отклоняет второй токен одного пользователя', async () => {
     await insertToken(userId, hash());
     await expect(insertToken(userId, hash())).rejects.toMatchObject({
       code: '23505',
     });
   });
 
-  it('rejects the same hash for another user', async () => {
+  it('Не позволяет привязать тот же хеш к другому пользователю', async () => {
     const otherId = await createUser();
     const tokenHash = hash();
     await insertToken(userId, tokenHash);
@@ -87,14 +87,14 @@ describe('EmailVerificationToken (PostgreSQL)', () => {
     });
   });
 
-  it('rejects a token without an existing owner', async () => {
+  it('Отклоняет токен несуществующего пользователя', async () => {
     await db.query('DELETE FROM "User" WHERE id = $1', [userId]);
     await expect(insertToken(userId, hash())).rejects.toMatchObject({
       code: '23503',
     });
   });
 
-  it('removes the token when its owner is deleted', async () => {
+  it('Удаляет токен вместе с владельцем', async () => {
     await insertToken(userId, hash());
     await db.query('DELETE FROM "User" WHERE id = $1', [userId]);
     const result = await db.query(
