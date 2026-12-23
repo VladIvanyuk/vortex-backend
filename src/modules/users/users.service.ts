@@ -1,17 +1,69 @@
-import { ConflictException, Injectable } from '@nestjs/common';
-import { Prisma, type User } from '../../generated/prisma/client';
+import {
+  BadRequestException,
+  ConflictException,
+  Injectable,
+} from '@nestjs/common';
+import {
+  EmailVerificationToken,
+  Prisma,
+  type User,
+} from '../../generated/prisma/client';
 import { PrismaService } from '../../infrastructure/prisma/prisma.service';
+import { RegistrationErrorCode } from './types/registration-error-code.enum';
 
-type CreateUserInput = Pick<User, 'nickname' | 'email' | 'passwordHash'>;
-
+type CreateUserInput = Pick<User, 'nickname' | 'email' | 'passwordHash'> & {
+  emailVerificationToken: Pick<
+    EmailVerificationToken,
+    'tokenHash' | 'expiresAt'
+  >;
+};
 @Injectable()
 export class UsersService {
   constructor(private readonly prisma: PrismaService) {}
 
-  async create({ email, nickname, passwordHash }: CreateUserInput) {
+  async findForLogin(
+    email: string,
+  ): Promise<Pick<User, 'id' | 'passwordHash' | 'emailVerifiedAt'> | null> {
+    const user = await this.prisma.user
+      .findUnique({
+        where: {
+          email,
+        },
+        select: {
+          id: true,
+          passwordHash: true,
+          emailVerifiedAt: true,
+        },
+      })
+      .catch((error) => {
+        throw error;
+      });
+
+    if (!user) return null;
+
+    return user;
+  }
+
+  async create({
+    email,
+    nickname,
+    passwordHash,
+    emailVerificationToken,
+  }: CreateUserInput) {
     try {
+      const { tokenHash, expiresAt } = emailVerificationToken;
       return await this.prisma.user.create({
-        data: { email, nickname, passwordHash },
+        data: {
+          email,
+          nickname,
+          passwordHash,
+          emailVerificationToken: {
+            create: {
+              tokenHash,
+              expiresAt,
+            },
+          },
+        },
         select: { id: true, email: true, nickname: true },
       });
     } catch (error) {
@@ -29,10 +81,53 @@ export class UsersService {
 
       if (!matches.length) throw error;
       if (matches.some((user) => user.email === email)) {
-        throw new ConflictException('Электронная почта уже используется');
+        throw new ConflictException({
+          statusCode: 409,
+          code: RegistrationErrorCode.EmailAlreadyExists,
+          message: 'Электронная почта уже используется',
+          error: 'Conflict',
+        });
       }
 
-      throw new ConflictException('Никнейм уже занят');
+      throw new ConflictException({
+        statusCode: 409,
+        code: RegistrationErrorCode.NicknameAlreadyExists,
+        message: 'Никнейм уже занят',
+        error: 'Conflict',
+      });
+    }
+  }
+
+  async verifyUserEmail(tokenHash: string) {
+    try {
+      await this.prisma.$transaction(async (tx) => {
+        const now = new Date();
+
+        const { userId } = await tx.emailVerificationToken.delete({
+          where: {
+            tokenHash,
+            expiresAt: { gt: now },
+          },
+          select: { userId: true },
+        });
+
+        await tx.user.update({
+          where: {
+            id: userId,
+            emailVerifiedAt: null,
+          },
+          data: { emailVerifiedAt: now },
+        });
+      });
+    } catch (error) {
+      if (
+        error instanceof Prisma.PrismaClientKnownRequestError &&
+        error.code === 'P2025'
+      ) {
+        throw new BadRequestException('Ссылка подтверждения недействительна');
+      }
+
+      throw error;
     }
   }
 }

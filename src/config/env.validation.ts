@@ -29,6 +29,9 @@ const app = z.object({
     .url({ protocol: /^https?$/ })
     .transform((value) => new URL(value).origin)
     .default('http://localhost:3000'),
+  SMTP_HOST: z.union([z.hostname(), z.ipv4(), z.ipv6()]).default('127.0.0.1'),
+  SMTP_PORT: port.default(1025),
+  SMTP_FROM: z.email().default('noreply@vortex.test'),
 });
 
 export function validateEnv(env: NodeJS.ProcessEnv) {

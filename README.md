@@ -55,7 +55,13 @@ npm run build
 npm run start:prod
 ```
 
-Для форматирования используйте `npm run format`. E2E-тесты требуют запущенной базы. Jest использует флаг Node.js `--experimental-vm-modules` для загрузки Prisma и может выводить предупреждение.
+Храните тесты в папке `tests/` соответствующего модуля. Команда `npm test` запускает модульные тесты `*.test.ts`, исключая `*.e2e.test.ts`. Последние запускаются отдельно через `npm run test:e2e`. Для полного прогона нужен PostgreSQL, поскольку проверка здоровья обращается к базе.
+
+В [nest-cli.json](nest-cli.json) отключено автоматическое создание шаблонов тестов рядом с исходниками. Для нового сервиса добавляйте тест сразу в `tests/`, например `src/modules/health/tests/health.service.test.ts`. Если явно указать `--spec`, CLI создаст файл с суффиксом `.test.ts` рядом с сервисом. Перенесите его в `tests/` и обновите относительные импорты, чтобы Jest нашёл тест.
+
+Чтобы проверить только конфликты регистрации с подменой Prisma, выполните `npm run test:e2e -- --runTestsByPath src/modules/auth/tests/register-conflict.e2e.test.ts`.
+
+Для форматирования используйте `npm run format`. Jest использует флаг Node.js `--experimental-vm-modules` для загрузки Prisma и может выводить предупреждение.
 
 Команда `start:prod` запускает собранный JavaScript. Для производственного режима задайте `NODE_ENV=production` в окружении процесса до запуска.
 

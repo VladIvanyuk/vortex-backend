@@ -2,10 +2,10 @@ import { Test } from '@nestjs/testing';
 import type { INestApplication } from '@nestjs/common';
 import type { Server } from 'node:http';
 import request from 'supertest';
-import { AppModule } from '../src/app.module';
-import { configureApp } from '../src/configure-app';
+import { AppModule } from '../../../app.module';
+import { configureApp } from '../../../configure-app';
 
-describe('Health API (PostgreSQL)', () => {
+describe('Проверка готовности API', () => {
   let app: INestApplication;
   beforeAll(async () => {
     const module = await Test.createTestingModule({
@@ -18,11 +18,11 @@ describe('Health API (PostgreSQL)', () => {
   afterAll(async () => {
     await app.close();
   });
-  it('checks PostgreSQL', () =>
+  it('Проверяет доступность PostgreSQL', () =>
     request(app.getHttpServer() as Server)
       .get('/api/v1/health')
       .expect(200, { status: 'ok', database: 'up' }));
-  it('does not expose documentation in test mode', () =>
+  it('Скрывает документацию в тестовом режиме', () =>
     request(app.getHttpServer() as Server)
       .get('/api/docs-json')
       .expect(404));
