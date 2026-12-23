@@ -4,6 +4,7 @@ import type { RegisterDto } from './dto/register.dto';
 import { EmailVerificationTokenService } from './services/email-verification-token.service';
 import { PasswordService } from './services/password.service';
 import { VerificationEmailService } from './services/verification-email.service';
+import { createHash } from 'node:crypto';
 
 @Injectable()
 export class AuthService {
@@ -46,5 +47,10 @@ export class AuthService {
     }
 
     return createdUser;
+  }
+
+  async verifyEmail(token: string): Promise<void> {
+    const tokenHash = createHash('sha256').update(token).digest('hex');
+    await this.users.verifyUserEmail(tokenHash);
   }
 }

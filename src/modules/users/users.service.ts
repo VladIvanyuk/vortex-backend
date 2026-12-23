@@ -1,4 +1,8 @@
-import { ConflictException, Injectable } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  Injectable,
+} from '@nestjs/common';
 import {
   EmailVerificationToken,
   Prisma,
@@ -68,6 +72,53 @@ export class UsersService {
         message: 'Никнейм уже занят',
         error: 'Conflict',
       });
+    }
+  }
+
+  async findUserByTokenHash(tokenHash: string) {
+    return this.prisma.user.findFirst({
+      where: {
+        emailVerificationToken: {
+          tokenHash,
+        },
+      },
+      select: {
+        id: true,
+        nickname: true,
+      },
+    });
+  }
+
+  async verifyUserEmail(tokenHash: string) {
+    try {
+      await this.prisma.$transaction(async (tx) => {
+        const now = new Date();
+
+        const { userId } = await tx.emailVerificationToken.delete({
+          where: {
+            tokenHash,
+            expiresAt: { gt: now },
+          },
+          select: { userId: true },
+        });
+
+        await tx.user.update({
+          where: {
+            id: userId,
+            emailVerifiedAt: null,
+          },
+          data: { emailVerifiedAt: now },
+        });
+      });
+    } catch (error) {
+      if (
+        error instanceof Prisma.PrismaClientKnownRequestError &&
+        error.code === 'P2025'
+      ) {
+        throw new BadRequestException('Ссылка подтверждения недействительна');
+      }
+
+      throw error;
     }
   }
 }
