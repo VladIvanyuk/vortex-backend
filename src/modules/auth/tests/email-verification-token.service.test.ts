@@ -1,8 +1,9 @@
 import { createHash } from 'node:crypto';
 import { EmailVerificationTokenService } from '../services/email-verification-token.service';
+import { HashService } from '../services/hash.service';
 
 describe('EmailVerificationTokenService.issue', () => {
-  const service = new EmailVerificationTokenService();
+  const service = new EmailVerificationTokenService(new HashService());
 
   afterEach(() => {
     jest.useRealTimers();

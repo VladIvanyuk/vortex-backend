@@ -5,6 +5,7 @@ import { AuthService } from './auth.service';
 import { EmailVerificationTokenService } from './services/email-verification-token.service';
 import { PasswordService } from './services/password.service';
 import { VerificationEmailService } from './services/verification-email.service';
+import { HashService } from './services/hash.service';
 
 @Module({
   imports: [UsersModule],
@@ -14,6 +15,7 @@ import { VerificationEmailService } from './services/verification-email.service'
     PasswordService,
     EmailVerificationTokenService,
     VerificationEmailService,
+    HashService,
   ],
 })
 export class AuthModule {}

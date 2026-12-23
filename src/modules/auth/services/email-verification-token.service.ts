@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
-import { createHash, randomBytes } from 'node:crypto';
+import { randomBytes } from 'node:crypto';
+import { HashService } from './hash.service';
 
 type EmailVerificationToken = {
   token: string;
@@ -9,9 +10,11 @@ type EmailVerificationToken = {
 
 @Injectable()
 export class EmailVerificationTokenService {
+  constructor(private readonly hashService: HashService) {}
+
   issue(): EmailVerificationToken {
     const token = randomBytes(32).toString('base64url');
-    const tokenHash = createHash('sha256').update(token).digest('hex');
+    const tokenHash = this.hashService.hashEmailToken(token);
     const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000);
 
     return {

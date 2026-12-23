@@ -75,20 +75,6 @@ export class UsersService {
     }
   }
 
-  async findUserByTokenHash(tokenHash: string) {
-    return this.prisma.user.findFirst({
-      where: {
-        emailVerificationToken: {
-          tokenHash,
-        },
-      },
-      select: {
-        id: true,
-        nickname: true,
-      },
-    });
-  }
-
   async verifyUserEmail(tokenHash: string) {
     try {
       await this.prisma.$transaction(async (tx) => {

@@ -4,7 +4,7 @@ import type { RegisterDto } from './dto/register.dto';
 import { EmailVerificationTokenService } from './services/email-verification-token.service';
 import { PasswordService } from './services/password.service';
 import { VerificationEmailService } from './services/verification-email.service';
-import { createHash } from 'node:crypto';
+import { HashService } from './services/hash.service';
 
 @Injectable()
 export class AuthService {
@@ -13,6 +13,7 @@ export class AuthService {
   constructor(
     private readonly users: UsersService,
     private readonly passwordService: PasswordService,
+    private readonly hashService: HashService,
     private readonly verificationTokens: EmailVerificationTokenService,
     private readonly verificationEmail: VerificationEmailService,
   ) {}
@@ -23,7 +24,7 @@ export class AuthService {
       dto.confirmPassword,
     );
 
-    const hashedPassword = await this.passwordService.hash(dto.password);
+    const hashedPassword = await this.hashService.hashPassword(dto.password);
 
     const emailVerificationToken = this.verificationTokens.issue();
 
@@ -50,7 +51,7 @@ export class AuthService {
   }
 
   async verifyEmail(token: string): Promise<void> {
-    const tokenHash = createHash('sha256').update(token).digest('hex');
+    const tokenHash = this.hashService.hashEmailToken(token);
     await this.users.verifyUserEmail(tokenHash);
   }
 }
