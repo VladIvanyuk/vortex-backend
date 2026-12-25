@@ -1,0 +1,38 @@
+import { Injectable } from '@nestjs/common';
+import { PrismaService } from '../../../infrastructure/prisma/prisma.service';
+import type { IssuedSession } from '../types/auth.types';
+import { TokenService } from './token.service';
+
+@Injectable()
+export class SessionService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly tokenService: TokenService,
+  ) {}
+
+  async issue(userId: number): Promise<IssuedSession> {
+    const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000);
+    const token = this.tokenService.issueToken(expiresAt);
+
+    await this.prisma.session.upsert({
+      where: {
+        userId,
+      },
+      create: {
+        userId,
+        tokenHash: token.tokenHash,
+        expiresAt: token.expiresAt,
+      },
+      update: {
+        tokenHash: token.tokenHash,
+        expiresAt: token.expiresAt,
+        createdAt: new Date(Date.now()),
+      },
+    });
+
+    return {
+      token: token.token,
+      expiresAt: token.expiresAt,
+    };
+  }
+}

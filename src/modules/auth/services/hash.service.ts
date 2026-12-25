@@ -4,7 +4,7 @@ import * as argon2 from 'argon2';
 
 @Injectable()
 export class HashService {
-  hashEmailToken(token: string) {
+  hashToken(token: string) {
     return createHash('sha256').update(token).digest('hex');
   }
 
