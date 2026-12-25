@@ -90,7 +90,7 @@ export class AuthService {
       };
     }
 
-    if (!credentialsStatus?.emailVerifiedAt) {
+    if (!credentialsStatus.emailVerifiedAt) {
       return {
         allowed: false,
         code: LoginAccessStatusCode.EmailNotVerified,
