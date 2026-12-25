@@ -80,4 +80,57 @@ describe('Проверка учётных данных для входа', () =>
     verifyPassword.mockRejectedValue(error);
     await expect(validate()).rejects.toBe(error);
   });
+
+  describe('Допуск к входу', () => {
+    const check = () => service.checkLoginAccess(email, password);
+    const invalid = { allowed: false, code: 'INVALID_CREDENTIALS' };
+
+    it('Разрешает вход с подтверждённой почтой и возвращает только идентификатор', async () => {
+      await expect(check()).resolves.toStrictEqual({
+        allowed: true,
+        userId: account.id,
+      });
+      expect(findForLogin).toHaveBeenCalledWith(email);
+      expect(verifyPassword).toHaveBeenCalledWith(
+        account.passwordHash,
+        password,
+      );
+    });
+
+    it('Отказывает при неизвестной почте', async () => {
+      findForLogin.mockResolvedValue(null);
+      await expect(check()).resolves.toStrictEqual(invalid);
+    });
+
+    it('Отказывает при неверном пароле', async () => {
+      verifyPassword.mockResolvedValue(false);
+      await expect(check()).resolves.toStrictEqual(invalid);
+    });
+
+    it('Скрывает статус неподтверждённой почты при неверном пароле', async () => {
+      findForLogin.mockResolvedValue({ ...account, emailVerifiedAt: null });
+      verifyPassword.mockResolvedValue(false);
+      await expect(check()).resolves.toStrictEqual(invalid);
+    });
+
+    it('Просит подтвердить почту при верном пароле', async () => {
+      findForLogin.mockResolvedValue({ ...account, emailVerifiedAt: null });
+      await expect(check()).resolves.toStrictEqual({
+        allowed: false,
+        code: 'EMAIL_NOT_VERIFIED',
+      });
+    });
+
+    it('Сохраняет ошибку поиска пользователя', async () => {
+      const error = new Error('Ошибка поиска');
+      findForLogin.mockRejectedValue(error);
+      await expect(check()).rejects.toBe(error);
+    });
+
+    it('Сохраняет ошибку проверки пароля', async () => {
+      const error = new Error('Ошибка проверки хеша');
+      verifyPassword.mockRejectedValue(error);
+      await expect(check()).rejects.toBe(error);
+    });
+  });
 });

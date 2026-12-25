@@ -5,6 +5,8 @@ import { EmailVerificationTokenService } from './services/email-verification-tok
 import { PasswordService } from './services/password.service';
 import { VerificationEmailService } from './services/verification-email.service';
 import { HashService } from './services/hash.service';
+import { LoginAccessStatusCode } from './types/login-access-status-code.enum';
+import { LoginDecision } from './types/auth.types';
 
 @Injectable()
 export class AuthService {
@@ -72,6 +74,32 @@ export class AuthService {
     return {
       id: user.id,
       emailVerifiedAt: user.emailVerifiedAt,
+    };
+  }
+
+  async checkLoginAccess(
+    email: string,
+    password: string,
+  ): Promise<LoginDecision> {
+    const credentialsStatus = await this.validateCredentials(email, password);
+
+    if (!credentialsStatus) {
+      return {
+        allowed: false,
+        code: LoginAccessStatusCode.InvalidCredentials,
+      };
+    }
+
+    if (!credentialsStatus?.emailVerifiedAt) {
+      return {
+        allowed: false,
+        code: LoginAccessStatusCode.EmailNotVerified,
+      };
+    }
+
+    return {
+      allowed: true,
+      userId: credentialsStatus.id,
     };
   }
 
