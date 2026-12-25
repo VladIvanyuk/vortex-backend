@@ -1,10 +1,13 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { UsersService } from '../users/users.service';
 import type { RegisterDto } from './dto/register.dto';
-import { EmailVerificationTokenService } from './services/email-verification-token.service';
 import { PasswordService } from './services/password.service';
 import { VerificationEmailService } from './services/verification-email.service';
 import { HashService } from './services/hash.service';
+import { LoginAccessStatusCode } from './types/login-access-status-code.enum';
+import type { LoginDecision, LoginResult } from './types/auth.types';
+import { SessionService } from './services/session.service';
+import { TokenService } from './services/token.service';
 
 @Injectable()
 export class AuthService {
@@ -14,8 +17,9 @@ export class AuthService {
     private readonly usersService: UsersService,
     private readonly passwordService: PasswordService,
     private readonly hashService: HashService,
-    private readonly verificationTokens: EmailVerificationTokenService,
+    private readonly tokenService: TokenService,
     private readonly verificationEmail: VerificationEmailService,
+    private readonly sessionsService: SessionService,
   ) {}
 
   async register(dto: RegisterDto) {
@@ -26,7 +30,9 @@ export class AuthService {
 
     const hashedPassword = await this.hashService.hashPassword(dto.password);
 
-    const emailVerificationToken = this.verificationTokens.issue();
+    const emailVerificationToken = this.tokenService.issueToken(
+      new Date(Date.now() + 24 * 60 * 60 * 1000),
+    );
 
     const createdUser = await this.usersService.create({
       email: dto.email,
@@ -75,8 +81,55 @@ export class AuthService {
     };
   }
 
+  async checkLoginAccess(
+    email: string,
+    password: string,
+  ): Promise<LoginDecision> {
+    const credentialsStatus = await this.validateCredentials(email, password);
+
+    if (!credentialsStatus) {
+      return {
+        allowed: false,
+        code: LoginAccessStatusCode.InvalidCredentials,
+      };
+    }
+
+    if (!credentialsStatus.emailVerifiedAt) {
+      return {
+        allowed: false,
+        code: LoginAccessStatusCode.EmailNotVerified,
+      };
+    }
+
+    return {
+      allowed: true,
+      userId: credentialsStatus.id,
+    };
+  }
+
+  async login(email: string, password: string): Promise<LoginResult> {
+    const loginAccess = await this.checkLoginAccess(email, password);
+
+    if (!loginAccess.allowed) {
+      return {
+        allowed: false,
+        code: loginAccess.code,
+      };
+    }
+
+    const session = await this.sessionsService.issue(loginAccess.userId);
+
+    return {
+      allowed: true,
+      session: {
+        token: session.token,
+        expiresAt: session.expiresAt,
+      },
+    };
+  }
+
   async verifyEmail(token: string): Promise<void> {
-    const tokenHash = this.hashService.hashEmailToken(token);
+    const tokenHash = this.hashService.hashToken(token);
     await this.usersService.verifyUserEmail(tokenHash);
   }
 }

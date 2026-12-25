@@ -6,13 +6,13 @@ import request from 'supertest';
 import { AppModule } from '../../../app.module';
 import { configureApp } from '../../../configure-app';
 import { PrismaService } from '../../../infrastructure/prisma/prisma.service';
-import { EmailVerificationTokenService } from '../services/email-verification-token.service';
+import { TokenService } from '../services/token.service';
 import { VerificationEmailService } from '../services/verification-email.service';
 
 describe('Подтверждение почты при регистрации', () => {
   let app: INestApplication;
   let prisma: PrismaService;
-  let tokens: EmailVerificationTokenService;
+  let tokens: TokenService;
   const sendVerificationEmail = jest.fn<Promise<void>, [unknown]>();
   const fixtures: { email: string; nickname: string }[] = [];
 
@@ -55,7 +55,7 @@ describe('Подтверждение почты при регистрации', 
     configureApp(app);
     await app.init();
     prisma = app.get(PrismaService);
-    tokens = app.get(EmailVerificationTokenService);
+    tokens = app.get(TokenService);
   });
 
   beforeEach(() => {
@@ -76,17 +76,19 @@ describe('Подтверждение почты при регистрации', 
   it('Сохраняет хеш и срок действия, не раскрывая их в ответе', async () => {
     const input = account();
     const { email, nickname } = input;
-    const { token, tokenHash, expiresAt } = tokens.issue();
-    const issue = jest.spyOn(tokens, 'issue').mockReturnValueOnce({
-      token,
-      tokenHash,
-      expiresAt,
-    });
+    const issue = jest.spyOn(tokens, 'issueToken');
+    const start = Date.now();
 
     const response = await register(input).expect(201);
+    const end = Date.now();
     const saved = await findAccount(email);
 
     expect(issue).toHaveBeenCalledTimes(1);
+    const result = issue.mock.results[0];
+    if (result.type !== 'return') throw new Error('Токен не выпущен');
+    const { tokenHash, expiresAt } = result.value;
+    expect(expiresAt.getTime()).toBeGreaterThanOrEqual(start + 86_400_000);
+    expect(expiresAt.getTime()).toBeLessThanOrEqual(end + 86_400_000);
     expect(saved).toMatchObject({
       emailVerifiedAt: null,
       emailVerificationToken: { tokenHash, expiresAt },
@@ -96,8 +98,8 @@ describe('Подтверждение почты при регистрации', 
 
   it('Отправляет токен один раз после сохранения аккаунта', async () => {
     const input = account();
-    const issued = tokens.issue();
-    jest.spyOn(tokens, 'issue').mockReturnValueOnce(issued);
+    const issued = tokens.issueToken(new Date(Date.now() + 86_400_000));
+    jest.spyOn(tokens, 'issueToken').mockReturnValueOnce(issued);
     let visibleHash: string | undefined;
     sendVerificationEmail.mockImplementationOnce(async () => {
       const saved = await findAccount(input.email);
@@ -116,8 +118,8 @@ describe('Подтверждение почты при регистрации', 
 
   it('Сохраняет аккаунт и ответ 201 при сбое SMTP', async () => {
     const input = account();
-    const issued = tokens.issue();
-    jest.spyOn(tokens, 'issue').mockReturnValueOnce(issued);
+    const issued = tokens.issueToken(new Date(Date.now() + 86_400_000));
+    jest.spyOn(tokens, 'issueToken').mockReturnValueOnce(issued);
     sendVerificationEmail.mockRejectedValueOnce(new Error('Сбой SMTP'));
 
     const response = await register(input).expect(201);
@@ -138,8 +140,8 @@ describe('Подтверждение почты при регистрации', 
   it('Отменяет создание аккаунта при совпадении хешей', async () => {
     const owner = account();
     const other = account();
-    const issued = tokens.issue();
-    jest.spyOn(tokens, 'issue').mockReturnValue(issued);
+    const issued = tokens.issueToken(new Date(Date.now() + 86_400_000));
+    jest.spyOn(tokens, 'issueToken').mockReturnValue(issued);
     await register(owner).expect(201);
     const original = await findAccount(owner.email);
     sendVerificationEmail.mockClear();
@@ -168,7 +170,7 @@ describe('Подтверждение почты при регистрации', 
 
   it('Отклоняет разные пароли до выпуска токена', async () => {
     const input = account();
-    const issue = jest.spyOn(tokens, 'issue');
+    const issue = jest.spyOn(tokens, 'issueToken');
 
     await register({ ...input, confirmPassword: 'Different-123' }).expect(400);
 

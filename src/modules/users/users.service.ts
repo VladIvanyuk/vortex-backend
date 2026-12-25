@@ -24,20 +24,16 @@ export class UsersService {
   async findForLogin(
     email: string,
   ): Promise<Pick<User, 'id' | 'passwordHash' | 'emailVerifiedAt'> | null> {
-    const user = await this.prisma.user
-      .findUnique({
-        where: {
-          email,
-        },
-        select: {
-          id: true,
-          passwordHash: true,
-          emailVerifiedAt: true,
-        },
-      })
-      .catch((error) => {
-        throw error;
-      });
+    const user = await this.prisma.user.findUnique({
+      where: {
+        email,
+      },
+      select: {
+        id: true,
+        passwordHash: true,
+        emailVerifiedAt: true,
+      },
+    });
 
     if (!user) return null;
 

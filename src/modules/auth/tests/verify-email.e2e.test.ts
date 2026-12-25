@@ -7,12 +7,12 @@ import { AppModule } from '../../../app.module';
 import { configureApp } from '../../../configure-app';
 import { PrismaService } from '../../../infrastructure/prisma/prisma.service';
 import { AuthService } from '../auth.service';
-import { EmailVerificationTokenService } from '../services/email-verification-token.service';
+import { TokenService } from '../services/token.service';
 
 describe('Подтверждение почты по одноразовой ссылке', () => {
   let app: INestApplication;
   let prisma: PrismaService;
-  let tokens: EmailVerificationTokenService;
+  let tokens: TokenService;
   const ids: number[] = [];
 
   beforeAll(async () => {
@@ -23,7 +23,7 @@ describe('Подтверждение почты по одноразовой сс
     configureApp(app);
     await app.init();
     prisma = app.get(PrismaService);
-    tokens = app.get(EmailVerificationTokenService);
+    tokens = app.get(TokenService);
   });
 
   afterEach(async () => {
@@ -39,7 +39,7 @@ describe('Подтверждение почты по одноразовой сс
 
   async function fixture(expiresAt?: Date, emailVerifiedAt?: Date) {
     const nickname = 'V' + randomBytes(7).toString('hex');
-    const issued = tokens.issue();
+    const issued = tokens.issueToken(new Date(Date.now() + 86_400_000));
     const { id } = await prisma.user.create({
       data: {
         nickname,
@@ -90,7 +90,7 @@ describe('Подтверждение почты по одноразовой сс
 
   it('Одинаково отклоняет истёкший и неизвестный токены', async () => {
     const expired = await fixture(new Date(Date.now() - 1000));
-    const unknown = tokens.issue();
+    const unknown = tokens.issueToken(new Date(Date.now() + 86_400_000));
     const first = await verify({ token: expired.token }).expect(400);
     const second = await verify({ token: unknown.token }).expect(400);
     expect(first.body).toEqual(second.body);
