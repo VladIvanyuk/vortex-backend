@@ -12,7 +12,6 @@ import {
   UnauthorizedException,
   UseGuards,
 } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
 import {
   ApiBadRequestResponse,
   ApiConflictResponse,
@@ -26,9 +25,9 @@ import {
   ApiTags,
   ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
-import type { CookieOptions, Request, Response } from 'express';
+import type { Request, Response } from 'express';
 import { Public } from '../../common/decorators/public.decorator';
-import type { Environment } from '../../config/env.validation';
+import { SkipSessionRefresh } from '../../common/decorators/skip-session-refresh.decorator';
 import { RegistrationErrorCode } from '../users/types/registration-error-code.enum';
 import { AuthService } from './auth.service';
 import { CurrentUser } from './decorators/current-user.decorator';
@@ -37,7 +36,8 @@ import { LoginDto } from './dto/login.dto';
 import { RegisterDto } from './dto/register.dto';
 import { VerifyEmailDto } from './dto/verify-email.dto';
 import { OriginGuard } from './guards/origin.guard';
-import { readSessionToken, sessionCookie } from './helpers/session-cookie';
+import { readSessionToken } from './helpers/session-cookie';
+import { SessionCookieService } from './services/session-cookie.service';
 import { LoginAccessStatusCode } from './types/login-access-status-code.enum';
 
 @ApiTags('Auth')
@@ -45,17 +45,8 @@ import { LoginAccessStatusCode } from './types/login-access-status-code.enum';
 export class AuthController {
   constructor(
     private readonly auth: AuthService,
-    private readonly config: ConfigService<Environment, true>,
+    private readonly cookies: SessionCookieService,
   ) {}
-
-  private sessionCookieOptions(): CookieOptions {
-    return {
-      httpOnly: true,
-      secure: this.config.get('NODE_ENV', { infer: true }) === 'production',
-      sameSite: 'lax',
-      path: '/',
-    };
-  }
 
   @Post('login')
   @Public()
@@ -104,13 +95,11 @@ export class AuthController {
       });
     }
 
-    response.cookie(sessionCookie, result.session.token, {
-      ...this.sessionCookieOptions(),
-      expires: result.session.expiresAt,
-    });
+    this.cookies.set(response, result.session);
   }
 
   @Get('me')
+  @SkipSessionRefresh()
   @Header('Cache-Control', 'no-store')
   @ApiCookieAuth()
   @ApiOperation({ summary: 'Текущий пользователь без продления сессии' })
@@ -158,7 +147,7 @@ export class AuthController {
     @Res({ passthrough: true }) response: Response,
   ): Promise<void> {
     await this.auth.logout(readSessionToken(request));
-    response.clearCookie(sessionCookie, this.sessionCookieOptions());
+    this.cookies.clear(response);
   }
 
   @Post('register')

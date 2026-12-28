@@ -20,6 +20,25 @@ export function databaseUrl(env: NodeJS.ProcessEnv): string {
   return url.href;
 }
 
+const hours = z.coerce.number().int().positive();
+const session = z
+  .object({
+    SESSION_TTL_HOURS: hours.default(24),
+    SESSION_REFRESH_THRESHOLD_HOURS: hours.default(12),
+    SESSION_MAX_LIFETIME_HOURS: hours.default(168),
+  })
+  .refine(
+    (s) =>
+      s.SESSION_REFRESH_THRESHOLD_HOURS < s.SESSION_TTL_HOURS &&
+      s.SESSION_TTL_HOURS <= s.SESSION_MAX_LIFETIME_HOURS,
+    'Порог продления должен быть меньше срока сессии, а срок не больше максимума',
+  )
+  .transform((s) => ({
+    ttl: s.SESSION_TTL_HOURS * 3_600_000,
+    threshold: s.SESSION_REFRESH_THRESHOLD_HOURS * 3_600_000,
+    maxLifetime: s.SESSION_MAX_LIFETIME_HOURS * 3_600_000,
+  }));
+
 const app = z.object({
   NODE_ENV: z
     .enum(['development', 'test', 'production'])
@@ -35,7 +54,11 @@ const app = z.object({
 });
 
 export function validateEnv(env: NodeJS.ProcessEnv) {
-  return { ...app.parse(env), DATABASE_URL: databaseUrl(env) };
+  return {
+    ...app.parse(env),
+    SESSION: session.parse(env),
+    DATABASE_URL: databaseUrl(env),
+  };
 }
 
 export type Environment = ReturnType<typeof validateEnv>;

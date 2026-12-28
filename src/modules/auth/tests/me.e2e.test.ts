@@ -1,17 +1,27 @@
-import type { INestApplication } from '@nestjs/common';
+import { Controller, Get, type INestApplication } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Test } from '@nestjs/testing';
 import { randomBytes } from 'node:crypto';
 import type { Server } from 'node:http';
 import request from 'supertest';
 import { AppModule } from '../../../app.module';
+import type { Environment } from '../../../config/env.validation';
 import { configureApp } from '../../../configure-app';
 import { PrismaService } from '../../../infrastructure/prisma/prisma.service';
 import { HashService } from '../services/hash.service';
 import { SessionService } from '../services/session.service';
 
+@Controller('test-activity')
+class ActivityController {
+  @Get()
+  activity() {
+    return { ok: true };
+  }
+}
+
 describe('Текущий пользователь через HTTP', () => {
   const path = '/api/v1/auth/me';
+  const activity = '/api/v1/test-activity';
   const password = 'Test-only-123!';
   const ids: number[] = [];
   let app: INestApplication;
@@ -20,10 +30,12 @@ describe('Текущий пользователь через HTTP', () => {
   let sessions: SessionService;
   let origin: string;
   let passwordHash: string;
+  let policy: Environment['SESSION'];
 
   beforeAll(async () => {
     const moduleRef = await Test.createTestingModule({
       imports: [AppModule],
+      controllers: [ActivityController],
     }).compile();
     app = moduleRef.createNestApplication({ logger: false });
     configureApp(app);
@@ -31,7 +43,9 @@ describe('Текущий пользователь через HTTP', () => {
     server = app.getHttpServer() as Server;
     prisma = app.get(PrismaService);
     sessions = app.get(SessionService);
-    origin = app.get(ConfigService).getOrThrow<string>('FRONTEND_ORIGIN');
+    const config = app.get(ConfigService);
+    origin = config.getOrThrow<string>('FRONTEND_ORIGIN');
+    policy = config.getOrThrow<Environment['SESSION']>('SESSION');
     passwordHash = await app.get(HashService).hashPassword(password);
   });
 
@@ -78,6 +92,83 @@ describe('Текущий пользователь через HTTP', () => {
     });
   }
 
+  async function nearExpiry() {
+    const user = await createUser();
+    const { token } = await sessions.issue(user.id);
+    const before = await prisma.session.update({
+      where: { userId: user.id },
+      data: { expiresAt: new Date(Date.now() + policy.threshold / 2) },
+    });
+    return { user, before, cookie: `vortex_session=${token}` };
+  }
+
+  it('Чтение профиля не продлевает сессию у порога истечения', async () => {
+    const { user, before, cookie } = await nearExpiry();
+    const response = await request(server).get(path).set('Cookie', cookie);
+    expect(response.status).toBe(200);
+    expect(response.body).toEqual(user);
+    expect(response.headers['set-cookie']).toBeUndefined();
+    await expect(stored(user.id)).resolves.toEqual(before);
+  });
+
+  it('Два запроса продлевают сессию один раз и сохраняют токен', async () => {
+    const { user, before, cookie } = await nearExpiry();
+    const visit = () =>
+      request(server).get(activity).set('Cookie', cookie).expect(200);
+    const start = Date.now();
+    const responses = await Promise.all([visit(), visit()]);
+    const end = Date.now();
+    const updated = await stored(user.id);
+    expect(updated.userId).toBe(before.userId);
+    expect(updated.tokenHash).toBe(before.tokenHash);
+    expect(updated.createdAt).toEqual(before.createdAt);
+    expect(updated.expiresAt).toBeInstanceOf(Date);
+    const limit = before.createdAt.getTime() + policy.maxLifetime;
+    const expiry = updated.expiresAt.getTime();
+    expect(expiry).toBeGreaterThanOrEqual(Math.min(start + policy.ttl, limit));
+    expect(expiry).toBeLessThanOrEqual(Math.min(end + policy.ttl, limit));
+    const cookies = responses.flatMap((res) => res.get('Set-Cookie') ?? []);
+    expect(cookies).toHaveLength(1);
+    const [pair, ...attributes] = cookies[0].split(/;\s*/);
+    expect(pair).toBe(cookie);
+    expect(attributes).toEqual(
+      expect.arrayContaining([
+        'HttpOnly',
+        'Path=/',
+        'SameSite=Lax',
+        `Expires=${updated.expiresAt.toUTCString()}`,
+      ]),
+    );
+    const again = await visit();
+    expect(again.headers['set-cookie']).toBeUndefined();
+    await expect(stored(user.id)).resolves.toEqual(updated);
+  });
+
+  it('Ограничивает продление максимальным сроком от входа', async () => {
+    const { user, cookie } = await nearExpiry();
+    const limit = Date.now() + Math.floor(policy.threshold * 0.75);
+    await prisma.session.update({
+      where: { userId: user.id },
+      data: { createdAt: new Date(limit - policy.maxLifetime) },
+    });
+    const visit = () =>
+      request(server).get(activity).set('Cookie', cookie).expect(200);
+    await visit();
+    expect((await stored(user.id)).expiresAt).toEqual(new Date(limit));
+    const again = await visit();
+    expect(again.headers['set-cookie']).toBeUndefined();
+  });
+
+  it('По достижении предела отклоняет непросроченную cookie', async () => {
+    const { user, cookie } = await nearExpiry();
+    await prisma.session.update({
+      where: { userId: user.id },
+      data: { createdAt: new Date(Date.now() - policy.maxLifetime) },
+    });
+    await expectUnauthorized(cookie);
+    await request(server).get(activity).set('Cookie', cookie).expect(401);
+  });
+
   it('От входа до выхода читает профиль без продления сессии', async () => {
     const user = await createUser();
     const login = await request(server)
@@ -117,7 +208,7 @@ describe('Текущий пользователь через HTTP', () => {
     ['недопустимый символ', `vortex_session=${'a'.repeat(42)}!`],
     ['объект вместо строки', 'vortex_session=j%3A%7B%7D'],
   ])('Отклоняет запрос без поиска сессии (%s)', async (_, cookie) => {
-    const lookup = jest.spyOn(sessions, 'findActiveUser');
+    const lookup = jest.spyOn(sessions, 'resolveSession');
     await expectUnauthorized(cookie);
     expect(lookup).not.toHaveBeenCalled();
   });
@@ -151,7 +242,7 @@ describe('Текущий пользователь через HTTP', () => {
 
   it('При сбое хранилища возвращает 500 и скрывает детали', async () => {
     jest
-      .spyOn(sessions, 'findActiveUser')
+      .spyOn(sessions, 'resolveSession')
       .mockRejectedValueOnce(new Error('Ошибка хранилища'));
     const response = await request(server)
       .get(path)

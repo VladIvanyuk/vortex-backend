@@ -24,7 +24,7 @@ class AccessController {
 describe('Защита маршрутов по умолчанию', () => {
   const path = '/api/v1/test-access';
   const cookie = `vortex_session=${'a'.repeat(43)}`;
-  const getCurrentUser = jest.fn();
+  const resolveSession = jest.fn();
   let app: INestApplication;
   let server: Server;
 
@@ -34,7 +34,7 @@ describe('Защита маршрутов по умолчанию', () => {
       controllers: [AccessController],
     })
       .overrideProvider(AuthService)
-      .useValue({ getCurrentUser })
+      .useValue({ resolveSession })
       .compile();
     app = moduleRef.createNestApplication({ logger: false });
     configureApp(app);
@@ -43,7 +43,7 @@ describe('Защита маршрутов по умолчанию', () => {
   });
 
   beforeEach(() => {
-    getCurrentUser.mockReset();
+    resolveSession.mockReset();
   });
 
   afterAll(async () => {
@@ -56,30 +56,39 @@ describe('Защита маршрутов по умолчанию', () => {
   });
 
   it('Пропускает пользователя после одной проверки сессии', async () => {
-    getCurrentUser.mockResolvedValueOnce({
-      id: 1,
-      nickname: 'Player',
-      email: 'player@example.invalid',
+    resolveSession.mockResolvedValueOnce({
+      user: { id: 1, nickname: 'Player', email: 'player@example.invalid' },
     });
     await request(server)
       .get(path)
       .set('Cookie', cookie)
       .expect(200, { available: true });
-    expect(getCurrentUser).toHaveBeenCalledTimes(1);
+    expect(resolveSession).toHaveBeenCalledTimes(1);
+    expect(resolveSession).toHaveBeenCalledWith('a'.repeat(43), true);
+  });
+
+  it('При ошибке продления возвращает 500 без обновления cookie', async () => {
+    resolveSession.mockRejectedValueOnce(new Error('Сбой записи'));
+    const response = await request(server)
+      .get(path)
+      .set('Cookie', cookie)
+      .expect(500);
+    expect(response.headers['set-cookie']).toBeUndefined();
+    expect(response.text).not.toContain('Сбой записи');
   });
 
   it('На открытом маршруте не проверяет даже переданный токен', async () => {
     const url = `${path}/public`;
     await request(server).get(url).expect(200);
     await request(server).get(url).set('Cookie', cookie).expect(200);
-    expect(getCurrentUser).not.toHaveBeenCalled();
+    expect(resolveSession).not.toHaveBeenCalled();
   });
 
   it.each(['login', 'logout'])(
     'Для %s без Origin сохраняет отказ 403',
     async (action) => {
       await request(server).post(`/api/v1/auth/${action}`).expect(403);
-      expect(getCurrentUser).not.toHaveBeenCalled();
+      expect(resolveSession).not.toHaveBeenCalled();
     },
   );
 });

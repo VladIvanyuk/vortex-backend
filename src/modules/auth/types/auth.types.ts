@@ -4,6 +4,11 @@ import { LoginAccessStatusCode } from './login-access-status-code.enum';
 
 export type SessionRequest = Request & { user?: AuthenticatedUser };
 
+export type ActiveSession = {
+  user: AuthenticatedUser;
+  refreshedUntil?: Date;
+};
+
 export type IssuedSession = {
   token: string;
   expiresAt: Date;

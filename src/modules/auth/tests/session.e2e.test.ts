@@ -1,3 +1,4 @@
+import { ConfigService } from '@nestjs/config';
 import { Test, type TestingModule } from '@nestjs/testing';
 import { createHash, randomBytes } from 'node:crypto';
 import { AppModule } from '../../../app.module';
@@ -68,9 +69,9 @@ describe('Сессии пользователей в PostgreSQL', () => {
     expect(createdAt.getTime()).toBeLessThanOrEqual(end);
   }
 
-  it('Выпуск сессии сохраняет хеш токена и срок ровно на сутки', async () => {
+  it('При входе сохраняет хеш токена и настроенный срок сессии', async () => {
     const user = await createUser();
-    const day = 86_400_000;
+    const ttl = moduleRef.get(ConfigService).getOrThrow<number>('SESSION.ttl');
     const start = Date.now();
     const issued = await sessions.issue(user.id);
     const end = Date.now();
@@ -79,8 +80,8 @@ describe('Сессии пользователей в PostgreSQL', () => {
     expect(issued).toStrictEqual({ token, expiresAt });
     expect(token).toMatch(/^[A-Za-z0-9_-]{43}$/);
     expect(Buffer.from(token, 'base64url').toString('base64url')).toBe(token);
-    expect(expiresAt.getTime()).toBeGreaterThanOrEqual(start + day);
-    expect(expiresAt.getTime()).toBeLessThanOrEqual(end + day);
+    expect(expiresAt.getTime()).toBeGreaterThanOrEqual(start + ttl);
+    expect(expiresAt.getTime()).toBeLessThanOrEqual(end + ttl);
     await expect(stored(user.id)).resolves.toStrictEqual([
       { tokenHash: digest(token), expiresAt },
     ]);

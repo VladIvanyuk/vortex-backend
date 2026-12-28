@@ -1,12 +1,15 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { UsersService } from '../users/users.service';
-import type { AuthenticatedUser } from './dto/authenticated-user.dto';
 import type { RegisterDto } from './dto/register.dto';
 import { PasswordService } from './services/password.service';
 import { VerificationEmailService } from './services/verification-email.service';
 import { HashService } from './services/hash.service';
 import { LoginAccessStatusCode } from './types/login-access-status-code.enum';
-import type { LoginDecision, LoginResult } from './types/auth.types';
+import type {
+  ActiveSession,
+  LoginDecision,
+  LoginResult,
+} from './types/auth.types';
 import { SessionService } from './services/session.service';
 import { TokenService } from './services/token.service';
 
@@ -129,9 +132,12 @@ export class AuthService {
     };
   }
 
-  async getCurrentUser(token: string): Promise<AuthenticatedUser | null> {
+  async resolveSession(
+    token: string,
+    allowRefresh: boolean,
+  ): Promise<ActiveSession | null> {
     const tokenHash = this.hashService.hashToken(token);
-    return this.sessionsService.findActiveUser(tokenHash);
+    return this.sessionsService.resolveSession(tokenHash, allowRefresh);
   }
 
   async logout(token: string | undefined): Promise<void> {

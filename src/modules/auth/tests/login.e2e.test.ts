@@ -6,6 +6,7 @@ import request from 'supertest';
 import { configureApp } from '../../../configure-app';
 import { AuthController } from '../auth.controller';
 import { AuthService } from '../auth.service';
+import { SessionCookieService } from '../services/session-cookie.service';
 import { LoginAccessStatusCode } from '../types/login-access-status-code.enum';
 
 describe('Вход через HTTP', () => {
@@ -21,6 +22,7 @@ describe('Вход через HTTP', () => {
     const moduleRef = await Test.createTestingModule({
       controllers: [AuthController],
       providers: [
+        SessionCookieService,
         { provide: AuthService, useValue: { login } },
         {
           provide: ConfigService,
