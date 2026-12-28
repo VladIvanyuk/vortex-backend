@@ -10,6 +10,10 @@ export class SessionService {
     private readonly tokenService: TokenService,
   ) {}
 
+  async revokeByTokenHash(tokenHash: string): Promise<void> {
+    await this.prisma.session.deleteMany({ where: { tokenHash } });
+  }
+
   async issue(userId: number): Promise<IssuedSession> {
     const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000);
     const token = this.tokenService.issueToken(expiresAt);

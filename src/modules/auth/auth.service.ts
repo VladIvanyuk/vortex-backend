@@ -128,6 +128,13 @@ export class AuthService {
     };
   }
 
+  async logout(token: string | undefined): Promise<void> {
+    if (!token) return;
+
+    const tokenHash = this.hashService.hashToken(token);
+    await this.sessionsService.revokeByTokenHash(tokenHash);
+  }
+
   async verifyEmail(token: string): Promise<void> {
     const tokenHash = this.hashService.hashToken(token);
     await this.usersService.verifyUserEmail(tokenHash);

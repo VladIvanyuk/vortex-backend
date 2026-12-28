@@ -4,7 +4,7 @@ import type { Request } from 'express';
 import type { Environment } from '../../../config/env.validation';
 
 @Injectable()
-export class LoginOriginGuard implements CanActivate {
+export class OriginGuard implements CanActivate {
   constructor(private readonly config: ConfigService<Environment, true>) {}
 
   canActivate(context: ExecutionContext): boolean {

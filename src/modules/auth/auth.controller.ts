@@ -2,6 +2,7 @@ import {
   Body,
   Controller,
   ForbiddenException,
+  Headers,
   HttpCode,
   HttpStatus,
   Post,
@@ -15,20 +16,23 @@ import {
   ApiConflictResponse,
   ApiCreatedResponse,
   ApiForbiddenResponse,
+  ApiInternalServerErrorResponse,
   ApiNoContentResponse,
   ApiOperation,
   ApiTags,
   ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
-import type { Response } from 'express';
+import type { CookieOptions, Response } from 'express';
 import type { Environment } from '../../config/env.validation';
 import { RegistrationErrorCode } from '../users/types/registration-error-code.enum';
 import { AuthService } from './auth.service';
 import { LoginDto } from './dto/login.dto';
 import { RegisterDto } from './dto/register.dto';
 import { VerifyEmailDto } from './dto/verify-email.dto';
-import { LoginOriginGuard } from './guards/login-origin.guard';
+import { OriginGuard } from './guards/origin.guard';
 import { LoginAccessStatusCode } from './types/login-access-status-code.enum';
+
+const sessionCookie = 'vortex_session';
 
 @ApiTags('Auth')
 @Controller('auth')
@@ -38,8 +42,17 @@ export class AuthController {
     private readonly config: ConfigService<Environment, true>,
   ) {}
 
+  private sessionCookieOptions(): CookieOptions {
+    return {
+      httpOnly: true,
+      secure: this.config.get('NODE_ENV', { infer: true }) === 'production',
+      sameSite: 'lax',
+      path: '/',
+    };
+  }
+
   @Post('login')
-  @UseGuards(LoginOriginGuard)
+  @UseGuards(OriginGuard)
   @HttpCode(HttpStatus.NO_CONTENT)
   @ApiOperation({
     summary: 'Вход по почте и паролю',
@@ -84,13 +97,44 @@ export class AuthController {
       });
     }
 
-    response.cookie('vortex_session', result.session.token, {
-      httpOnly: true,
-      secure: this.config.get('NODE_ENV', { infer: true }) === 'production',
-      sameSite: 'lax',
-      path: '/',
+    response.cookie(sessionCookie, result.session.token, {
+      ...this.sessionCookieOptions(),
       expires: result.session.expiresAt,
     });
+  }
+
+  @Post('logout')
+  @UseGuards(OriginGuard)
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @ApiOperation({
+    summary: 'Выход из аккаунта',
+    description:
+      'Требуется Origin фронтенда. Токен берётся из cookie vortex_session. Тело запроса не требуется.',
+  })
+  @ApiNoContentResponse({
+    description: 'Сессия завершена или уже отсутствует',
+    headers: {
+      'Set-Cookie': {
+        description: 'Очистка cookie vortex_session',
+        schema: { type: 'string' },
+      },
+    },
+  })
+  @ApiForbiddenResponse({ description: 'Недопустимый Origin' })
+  @ApiInternalServerErrorResponse({ description: 'Сбой завершения сессии' })
+  async logout(
+    @Headers('cookie') cookie: string | undefined,
+    @Res({ passthrough: true }) response: Response,
+  ): Promise<void> {
+    const prefix = `${sessionCookie}=`;
+    const token = cookie
+      ?.split(';')
+      .map((pair) => pair.trim())
+      .find((pair) => pair.startsWith(prefix))
+      ?.slice(prefix.length);
+
+    await this.auth.logout(token);
+    response.clearCookie(sessionCookie, this.sessionCookieOptions());
   }
 
   @Post('register')
