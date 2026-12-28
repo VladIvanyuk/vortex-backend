@@ -2,10 +2,12 @@ import {
   Body,
   Controller,
   ForbiddenException,
-  Headers,
+  Get,
+  Header,
   HttpCode,
   HttpStatus,
   Post,
+  Req,
   Res,
   UnauthorizedException,
   UseGuards,
@@ -14,25 +16,29 @@ import { ConfigService } from '@nestjs/config';
 import {
   ApiBadRequestResponse,
   ApiConflictResponse,
+  ApiCookieAuth,
   ApiCreatedResponse,
   ApiForbiddenResponse,
   ApiInternalServerErrorResponse,
   ApiNoContentResponse,
+  ApiOkResponse,
   ApiOperation,
   ApiTags,
   ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
-import type { CookieOptions, Response } from 'express';
+import type { CookieOptions, Request, Response } from 'express';
+import { Public } from '../../common/decorators/public.decorator';
 import type { Environment } from '../../config/env.validation';
 import { RegistrationErrorCode } from '../users/types/registration-error-code.enum';
 import { AuthService } from './auth.service';
+import { CurrentUser } from './decorators/current-user.decorator';
+import { AuthenticatedUser } from './dto/authenticated-user.dto';
 import { LoginDto } from './dto/login.dto';
 import { RegisterDto } from './dto/register.dto';
 import { VerifyEmailDto } from './dto/verify-email.dto';
 import { OriginGuard } from './guards/origin.guard';
+import { readSessionToken, sessionCookie } from './helpers/session-cookie';
 import { LoginAccessStatusCode } from './types/login-access-status-code.enum';
-
-const sessionCookie = 'vortex_session';
 
 @ApiTags('Auth')
 @Controller('auth')
@@ -52,6 +58,7 @@ export class AuthController {
   }
 
   @Post('login')
+  @Public()
   @UseGuards(OriginGuard)
   @HttpCode(HttpStatus.NO_CONTENT)
   @ApiOperation({
@@ -103,7 +110,31 @@ export class AuthController {
     });
   }
 
+  @Get('me')
+  @Header('Cache-Control', 'no-store')
+  @ApiCookieAuth()
+  @ApiOperation({ summary: 'Текущий пользователь без продления сессии' })
+  @ApiOkResponse({ type: AuthenticatedUser })
+  @ApiUnauthorizedResponse({
+    description: 'Нет действующей сессии',
+    schema: {
+      type: 'object',
+      required: ['statusCode', 'code', 'message', 'error'],
+      properties: {
+        statusCode: { type: 'integer', example: 401 },
+        code: { type: 'string', enum: ['UNAUTHORIZED'] },
+        message: { type: 'string', example: 'Необходимо войти в аккаунт' },
+        error: { type: 'string', example: 'Unauthorized' },
+      },
+    },
+  })
+  @ApiInternalServerErrorResponse({ description: 'Сбой проверки сессии' })
+  me(@CurrentUser() user: AuthenticatedUser): AuthenticatedUser {
+    return user;
+  }
+
   @Post('logout')
+  @Public()
   @UseGuards(OriginGuard)
   @HttpCode(HttpStatus.NO_CONTENT)
   @ApiOperation({
@@ -123,21 +154,15 @@ export class AuthController {
   @ApiForbiddenResponse({ description: 'Недопустимый Origin' })
   @ApiInternalServerErrorResponse({ description: 'Сбой завершения сессии' })
   async logout(
-    @Headers('cookie') cookie: string | undefined,
+    @Req() request: Request,
     @Res({ passthrough: true }) response: Response,
   ): Promise<void> {
-    const prefix = `${sessionCookie}=`;
-    const token = cookie
-      ?.split(';')
-      .map((pair) => pair.trim())
-      .find((pair) => pair.startsWith(prefix))
-      ?.slice(prefix.length);
-
-    await this.auth.logout(token);
+    await this.auth.logout(readSessionToken(request));
     response.clearCookie(sessionCookie, this.sessionCookieOptions());
   }
 
   @Post('register')
+  @Public()
   @ApiOperation({ summary: 'Регистрация нового аккаунта' })
   @ApiCreatedResponse({
     description: 'Аккаунт создан',
@@ -176,6 +201,7 @@ export class AuthController {
   }
 
   @Post('verify-email')
+  @Public()
   @HttpCode(HttpStatus.NO_CONTENT)
   @ApiOperation({ summary: 'Подтверждение электронной почты' })
   @ApiNoContentResponse({ description: 'Почта подтверждена' })

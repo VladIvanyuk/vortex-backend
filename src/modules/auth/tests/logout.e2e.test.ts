@@ -113,6 +113,7 @@ describe('Выход через HTTP с хранением сессии в Postg
     await logout();
     await logout('vortex_session=');
     await logout('other_vortex_session=unknown');
+    await logout('vortex_session=j%3A%7B%7D');
     expect(revoke).not.toHaveBeenCalled();
   });
 

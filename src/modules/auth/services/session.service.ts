@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../../../infrastructure/prisma/prisma.service';
+import type { AuthenticatedUser } from '../dto/authenticated-user.dto';
 import type { IssuedSession } from '../types/auth.types';
 import { TokenService } from './token.service';
 
@@ -9,6 +10,17 @@ export class SessionService {
     private readonly prisma: PrismaService,
     private readonly tokenService: TokenService,
   ) {}
+
+  async findActiveUser(tokenHash: string): Promise<AuthenticatedUser | null> {
+    const session = await this.prisma.session.findUnique({
+      where: { tokenHash, expiresAt: { gt: new Date() } },
+      select: {
+        user: { select: { id: true, email: true, nickname: true } },
+      },
+    });
+
+    return session?.user ?? null;
+  }
 
   async revokeByTokenHash(tokenHash: string): Promise<void> {
     await this.prisma.session.deleteMany({ where: { tokenHash } });
