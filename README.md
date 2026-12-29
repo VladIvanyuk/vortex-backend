@@ -13,19 +13,20 @@ node -e "const fs=require('node:fs'); fs.writeFileSync('.env',fs.readFileSync('.
 npm ci
 npm run db:up
 npm run db:deploy
-docker compose up -d mailpit
+docker compose up -d mailpit nginx
 npm run start:dev
 ```
 
 При установке зависимостей Prisma генерирует клиент. `db:up` запускает только PostgreSQL. `db:deploy` применяет готовые миграции к базе из `.env`. Перед запуском убедитесь, что выбрана локальная база. После получения новых миграций повторите `npm run db:deploy` и `npm run db:generate`.
 
-Для повторного запуска выполните `docker compose up -d --wait` и `npm run start:dev`. Compose запустит оба сервиса в фоне. Для остановки нажмите Ctrl+C и выполните `npm run db:down`. Том PostgreSQL сохранится. Письма Mailpit при удалении контейнера теряются.
+Для повторного запуска выполните `docker compose up -d --wait` и `npm run start:dev`. Compose запустит PostgreSQL, Mailpit и Nginx в фоне. Для остановки нажмите Ctrl+C и выполните `npm run db:down`. Том PostgreSQL сохранится. Письма Mailpit при удалении контейнера теряются.
 
 ## Подключение
 
-- [Готовность API](http://localhost:3001/api/v1/health) проверяет PostgreSQL запросом `SELECT 1`. При успехе ответ — HTTP 200 и `{"status":"ok","database":"up"}`, при ошибке — HTTP 503 и `{"status":"error","database":"down"}`.
-- [Swagger UI](http://localhost:3001/api/docs) и [OpenAPI JSON](http://localhost:3001/api/docs-json) доступны только при `NODE_ENV=development`.
-- Порт API задаёт `PORT`, разрешённый источник CORS — `FRONTEND_ORIGIN` (по умолчанию `http://localhost:3000`).
+- [Готовность API](http://localhost/api/v1/health) проверяет PostgreSQL запросом `SELECT 1`. При успехе ответ — HTTP 200 и `{"status":"ok","database":"up"}`, при ошибке — HTTP 503 и `{"status":"error","database":"down"}`.
+- [Swagger UI](http://localhost/api/docs) и [OpenAPI JSON](http://localhost/api/docs-json) доступны только при `NODE_ENV=development`.
+- Nginx направляет `/api/` на порт NestJS (`PORT=3001`), остальные запросы на порт Next.js (3000). Браузер обращается к сайту и API через один origin. CORS в NestJS отключён.
+- В существующем `.env` укажите `FRONTEND_ORIGIN=http://localhost` и перезапустите NestJS. Этот адрес используется для проверки Origin при входе и выходе и для ссылок в письмах.
 - PostgreSQL доступен на `127.0.0.1:5432`. При конфликте порта измените `POSTGRES_PORT` и повторите `npm run db:up`. Prisma CLI и API собирают строку подключения из одних и тех же переменных `POSTGRES_*`.
 - База и пользователь по умолчанию — `vortex`. PostgreSQL применяет начальные реквизиты при создании пустого тома. Сохраните локальный пароль. Изменение `.env` не меняет пароль в существующей базе.
 
@@ -37,7 +38,7 @@ npm run start:dev
 
 - `POST /api/v1/auth/register` создаёт аккаунт и токен подтверждения. При сбое SMTP аккаунт сохраняется и сервер всё равно возвращает 201. При конфликте почты или никнейма возвращается 409.
 - `POST /api/v1/auth/verify-email` принимает одноразовый токен из ссылки. Срок действия — 24 часа. Успех возвращает 204, повтор или недействительный токен — 400.
-- `POST /api/v1/auth/login` требует точного совпадения заголовка `Origin` с `FRONTEND_ORIGIN`. В CLI передайте заголовок явно. Отсутствующий или чужой источник даёт 403 до проверки полей. У Swagger на порту 3001 другой источник.
+- `POST /api/v1/auth/login` требует точного совпадения заголовка `Origin` с `FRONTEND_ORIGIN`. В CLI передайте заголовок явно. Отсутствующий или чужой источник даёт 403 до проверки полей. Открывайте Swagger через Nginx на `http://localhost/api/docs`.
 - Неверные данные дают 401 (`INVALID_CREDENTIALS`), верный пароль при неподтверждённой почте — 403 (`EMAIL_NOT_VERIFIED`). При успехе сервер возвращает 204 и HttpOnly cookie `vortex_session`. Новая сессия заменяет предыдущую.
 - `GET /api/v1/auth/me` принимает cookie `vortex_session` и возвращает 200 с полями `id`, `email` и `nickname`. Ответ не кешируется, срок сессии не меняется. При отсутствии действующей сессии сервер возвращает 401 (`UNAUTHORIZED`), при сбое БД — 500. В браузере передавайте cookie через `withCredentials: true`.
 - `POST /api/v1/auth/logout` без тела с тем же `Origin` завершает сессию по cookie `vortex_session`. Ответ 204 очищает cookie даже при отсутствии сессии. Старый токен не отзывает новую сессию. При отсутствующем или чужом Origin (403) и сбое хранилища (500) сервер не очищает cookie.
@@ -55,7 +56,7 @@ npm run start:dev
 | Команда | Действие |
 | --- | --- |
 | `npm run db:up` | Запуск с ожиданием готовности |
-| `npm run db:down` | Остановка с сохранением тома postgres_data |
+| `npm run db:down` | Удаление контейнеров PostgreSQL, Nginx и Mailpit с сохранением тома postgres_data |
 | `npm run db:logs` | Просмотр логов PostgreSQL |
 | `npm run db:studio` | Открытие Prisma Studio |
 | `npm run db:validate` | Проверка схемы |
@@ -66,6 +67,8 @@ npm run start:dev
 [Схема Prisma](prisma/schema.prisma) содержит аккаунты `User`, токены подтверждения `EmailVerificationToken` и сессии `Session`. Для каждого аккаунта хранится не более одной записи каждого типа токена. В БД сохраняются только хеши токенов. История изменений находится в [миграциях](prisma/migrations/). Успешный Health проверяет подключение к БД и не гарантирует наличие таблиц.
 
 ## Проверки и сборка
+
+Для проверки [маршрутизации через Nginx](nginx/tests/routing.test.mjs) запустите PostgreSQL, Nginx и оба приложения в режиме разработки. Из корня бэкенда выполните `node --test nginx/tests/routing.test.mjs`. Ожидаются шесть успешных проверок через `http://localhost`. Запросы выхода выполняются без cookie браузера. Этот набор запускается отдельно от `npm run check`.
 
 `npm run check` последовательно запускает проверку форматирования, ESLint, проверку типов и схемы Prisma, модульные и e2e-тесты и сборку. Отдельные команды можно запускать по мере работы.
 
