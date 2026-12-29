@@ -4,6 +4,7 @@ import {
   ApiServiceUnavailableResponse,
   ApiTags,
 } from '@nestjs/swagger';
+import { Public } from '../../common/decorators/public.decorator';
 import { HealthService, healthy, unavailable } from './health.service';
 
 function responseSchema(example: typeof healthy | typeof unavailable) {
@@ -22,7 +23,9 @@ function responseSchema(example: typeof healthy | typeof unavailable) {
 @Controller('health')
 export class HealthController {
   constructor(private readonly health: HealthService) {}
+
   @Get()
+  @Public()
   @ApiOkResponse({
     description: 'PostgreSQL доступен',
     schema: responseSchema(healthy),

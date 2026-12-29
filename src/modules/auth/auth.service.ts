@@ -5,7 +5,11 @@ import { PasswordService } from './services/password.service';
 import { VerificationEmailService } from './services/verification-email.service';
 import { HashService } from './services/hash.service';
 import { LoginAccessStatusCode } from './types/login-access-status-code.enum';
-import type { LoginDecision, LoginResult } from './types/auth.types';
+import type {
+  ActiveSession,
+  LoginDecision,
+  LoginResult,
+} from './types/auth.types';
 import { SessionService } from './services/session.service';
 import { TokenService } from './services/token.service';
 
@@ -126,6 +130,21 @@ export class AuthService {
         expiresAt: session.expiresAt,
       },
     };
+  }
+
+  async resolveSession(
+    token: string,
+    allowRefresh: boolean,
+  ): Promise<ActiveSession | null> {
+    const tokenHash = this.hashService.hashToken(token);
+    return this.sessionsService.resolveSession(tokenHash, allowRefresh);
+  }
+
+  async logout(token: string | undefined): Promise<void> {
+    if (!token) return;
+
+    const tokenHash = this.hashService.hashToken(token);
+    await this.sessionsService.revokeByTokenHash(tokenHash);
   }
 
   async verifyEmail(token: string): Promise<void> {
