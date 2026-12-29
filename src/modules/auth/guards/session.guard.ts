@@ -49,6 +49,7 @@ export class SessionGuard implements CanActivate {
         expiresAt: session.refreshedUntil,
       });
     }
+
     request.user = session.user;
     return true;
   }
