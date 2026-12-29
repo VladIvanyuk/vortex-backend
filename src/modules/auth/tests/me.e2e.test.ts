@@ -186,10 +186,12 @@ describe('Текущий пользователь через HTTP', () => {
       .set('Origin', origin)
       .set('Cookie', `theme=dark; ${pair}; language=ru`)
       .expect(200)
-      .expect('Cache-Control', 'no-store')
-      .expect('Access-Control-Allow-Credentials', 'true');
+      .expect('Cache-Control', 'no-store');
+    const { headers } = response;
+    expect(headers['access-control-allow-origin']).toBeUndefined();
+    expect(headers['access-control-allow-credentials']).toBeUndefined();
     expect(response.body).toEqual(user);
-    expect(response.headers['set-cookie']).toBeUndefined();
+    expect(headers['set-cookie']).toBeUndefined();
     await expect(stored(user.id)).resolves.toEqual(before);
 
     await request(server)

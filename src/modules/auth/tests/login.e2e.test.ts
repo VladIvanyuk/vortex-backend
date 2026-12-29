@@ -3,6 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import { Test } from '@nestjs/testing';
 import type { Server } from 'node:http';
 import request from 'supertest';
+import { validateEnv } from '../../../config/env.validation';
 import { configureApp } from '../../../configure-app';
 import { AuthController } from '../auth.controller';
 import { AuthService } from '../auth.service';
@@ -13,7 +14,7 @@ describe('Вход через HTTP', () => {
   const path = '/api/v1/auth/login';
   const email = 'player@example.com';
   const password = ' x ';
-  const origin = 'http://localhost:3000';
+  const origin = 'http://localhost';
   const login = jest.fn<ReturnType<AuthService['login']>, [string, string]>();
   let app: INestApplication;
   let server: Server;
@@ -26,10 +27,9 @@ describe('Вход через HTTP', () => {
         { provide: AuthService, useValue: { login } },
         {
           provide: ConfigService,
-          useValue: new ConfigService({
-            NODE_ENV: mode,
-            FRONTEND_ORIGIN: origin,
-          }),
+          useValue: new ConfigService(
+            validateEnv({ NODE_ENV: mode, POSTGRES_PASSWORD: 'test' }),
+          ),
         },
       ],
     }).compile();
@@ -64,10 +64,11 @@ describe('Вход через HTTP', () => {
 
       const response = await post()
         .send({ email: `  ${email}  `, password })
-        .expect(204)
-        .expect('Access-Control-Allow-Origin', origin)
-        .expect('Access-Control-Allow-Credentials', 'true');
+        .expect(204);
 
+      const { headers } = response;
+      expect(headers['access-control-allow-origin']).toBeUndefined();
+      expect(headers['access-control-allow-credentials']).toBeUndefined();
       expect(login).toHaveBeenCalledTimes(1);
       expect(login).toHaveBeenCalledWith(email, password);
       expect(response.text).toBe('');
@@ -133,7 +134,8 @@ describe('Вход через HTTP', () => {
   it.each([
     undefined,
     'null',
-    'http://localhost.evil.test:3000',
+    'http://localhost.evil.test',
+    'http://localhost:3000',
     'http://localhost:3001',
   ])('Отклоняет недоверенный Origin (%s) до входа', async (value) => {
     await start('test');
@@ -142,6 +144,20 @@ describe('Вход через HTTP', () => {
     const response = await req.send({ email, password }).expect(403);
     expect(login).not.toHaveBeenCalled();
     expect(response.headers['set-cookie']).toBeUndefined();
+  });
+
+  it('Не разрешает вход с другого источника при запросе OPTIONS', async () => {
+    await start('test');
+    const { headers } = await request(server)
+      .options(path)
+      .set('Origin', 'https://other.example')
+      .set('Access-Control-Request-Method', 'POST')
+      .set('Access-Control-Request-Headers', 'content-type');
+
+    expect(headers['access-control-allow-origin']).toBeUndefined();
+    expect(headers['access-control-allow-credentials']).toBeUndefined();
+    expect(headers['access-control-allow-methods']).toBeUndefined();
+    expect(login).not.toHaveBeenCalled();
   });
 
   it('Проверяет Origin до валидации полей', async () => {

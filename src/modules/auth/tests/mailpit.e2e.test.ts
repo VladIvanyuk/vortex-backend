@@ -34,7 +34,7 @@ checkDelivery('Mailpit получает одно письмо от VORTEX', asyn
   });
   const id = encodeURIComponent(matches[0].ID);
   const mail = message.parse(await readMailpit('message/' + id));
-  const site = process.env.FRONTEND_ORIGIN ?? 'http://localhost:3000';
+  const site = process.env.FRONTEND_ORIGIN ?? 'http://localhost';
   const sender = process.env.SMTP_FROM ?? 'noreply@vortex.test';
   const prefix = new URL(site).origin + '/verify-email#token=';
   const words = mail.Text.split(/\s+/);
