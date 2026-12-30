@@ -1,6 +1,8 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { UsersService } from '../users/users.service';
 import type { RegisterDto } from './dto/register.dto';
+import type { ResetPasswordDto } from './dto/reset-password.dto';
+import { InvalidPasswordResetTokenError } from './errors/auth.errors';
 import { PasswordService } from './services/password.service';
 import { VerificationEmailService } from './services/verification-email.service';
 import { HashService } from './services/hash.service';
@@ -173,6 +175,30 @@ export class AuthService {
     });
 
     return saved ? token : null;
+  }
+
+  async resetPassword(dto: ResetPasswordDto): Promise<void> {
+    this.passwordService.assertPasswordsMatch(
+      dto.password,
+      dto.confirmPassword,
+    );
+    const tokenHash = this.hashService.hashToken(dto.token);
+    const target = await this.usersService.findResetTarget(tokenHash);
+    if (!target) throw new InvalidPasswordResetTokenError();
+
+    const passwordHash = await this.hashService.hashPassword(dto.password);
+    const user = await this.usersService.resetPassword(
+      target.userId,
+      tokenHash,
+      passwordHash,
+    );
+    if (!user) throw new InvalidPasswordResetTokenError();
+
+    try {
+      await this.verificationEmail.sendPasswordChangedEmail(user.email);
+    } catch {
+      this.logger.error('Не удалось отправить уведомление о смене пароля');
+    }
   }
 
   async verifyEmail(token: string): Promise<void> {

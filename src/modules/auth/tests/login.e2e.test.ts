@@ -1,12 +1,15 @@
 import type { INestApplication } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { APP_FILTER } from '@nestjs/core';
 import { Test } from '@nestjs/testing';
 import type { Server } from 'node:http';
 import request from 'supertest';
+import { BusinessExceptionFilter } from '../../../common/filters/business-exception.filter';
 import { validateEnv } from '../../../config/env.validation';
 import { configureApp } from '../../../configure-app';
 import { AuthController } from '../auth.controller';
 import { AuthService } from '../auth.service';
+import { InvalidCredentialsError } from '../errors/auth.errors';
 import { SessionCookieService } from '../services/session-cookie.service';
 import { LoginAccessStatusCode } from '../types/login-access-status-code.enum';
 
@@ -24,6 +27,7 @@ describe('Вход через HTTP', () => {
       controllers: [AuthController],
       providers: [
         SessionCookieService,
+        { provide: APP_FILTER, useClass: BusinessExceptionFilter },
         { provide: AuthService, useValue: { login } },
         {
           provide: ConfigService,
@@ -127,6 +131,9 @@ describe('Вход через HTTP', () => {
   ])('Отклоняет запрос до входа (%s)', async (_, input) => {
     await start('test');
     const response = await post().send(input).expect(400);
+    const { message, ...details } = response.body as Record<string, unknown>;
+    expect(message).toBeInstanceOf(Array);
+    expect(details).toEqual({ statusCode: 400, error: 'Bad Request' });
     expect(login).not.toHaveBeenCalled();
     expect(response.headers['set-cookie']).toBeUndefined();
   });
@@ -165,6 +172,22 @@ describe('Вход через HTTP', () => {
     const response = await request(server).post(path).send({}).expect(403);
     expect(login).not.toHaveBeenCalled();
     expect(response.headers['set-cookie']).toBeUndefined();
+  });
+
+  it('Исключает внутренние поля бизнес-ошибки из ответа', async () => {
+    await start('test');
+    const failure = Object.assign(new InvalidCredentialsError(), {
+      details: 'Внутренние данные',
+      cause: new Error('Причина отказа'),
+    });
+    login.mockRejectedValueOnce(failure);
+    const response = await post().send({ email, password }).expect(401);
+    expect(response.body).toEqual({
+      statusCode: 401,
+      code: 'INVALID_CREDENTIALS',
+      message: 'Неверная почта или пароль',
+      error: 'Unauthorized',
+    });
   });
 
   it('При сбое сервиса не выдаёт cookie и скрывает детали', async () => {

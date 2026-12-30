@@ -1,8 +1,4 @@
-import {
-  BadRequestException,
-  ConflictException,
-  Injectable,
-} from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import {
   EmailVerificationToken,
   type PasswordResetToken,
@@ -10,7 +6,11 @@ import {
   type User,
 } from '../../generated/prisma/client';
 import { PrismaService } from '../../infrastructure/prisma/prisma.service';
-import { RegistrationErrorCode } from './types/registration-error-code.enum';
+import {
+  EmailAlreadyExistsError,
+  InvalidVerificationTokenError,
+  NicknameAlreadyExistsError,
+} from './errors/user.errors';
 
 type CreateUserInput = Pick<User, 'nickname' | 'email' | 'passwordHash'> & {
   emailVerificationToken: Pick<
@@ -78,20 +78,10 @@ export class UsersService {
 
       if (!matches.length) throw error;
       if (matches.some((user) => user.email === email)) {
-        throw new ConflictException({
-          statusCode: 409,
-          code: RegistrationErrorCode.EmailAlreadyExists,
-          message: 'Электронная почта уже используется',
-          error: 'Conflict',
-        });
+        throw new EmailAlreadyExistsError();
       }
 
-      throw new ConflictException({
-        statusCode: 409,
-        code: RegistrationErrorCode.NicknameAlreadyExists,
-        message: 'Никнейм уже занят',
-        error: 'Conflict',
-      });
+      throw new NicknameAlreadyExistsError();
     }
   }
 
@@ -115,6 +105,31 @@ export class UsersService {
     });
 
     return true;
+  }
+
+  findResetTarget(tokenHash: string) {
+    return this.prisma.passwordResetToken.findUnique({
+      where: { tokenHash, expiresAt: { gt: new Date() } },
+      select: { userId: true },
+    });
+  }
+
+  async resetPassword(userId: number, tokenHash: string, passwordHash: string) {
+    return this.prisma.$transaction(async (tx) => {
+      // После хеширования ссылка могла истечь или быть заменена.
+      const { count } = await tx.passwordResetToken.deleteMany({
+        where: { userId, tokenHash, expiresAt: { gt: new Date() } },
+      });
+      if (count !== 1) return null;
+
+      const user = await tx.user.update({
+        where: { id: userId },
+        data: { passwordHash },
+        select: { email: true },
+      });
+      await tx.session.deleteMany({ where: { userId } });
+      return user;
+    });
   }
 
   async verifyUserEmail(tokenHash: string) {
@@ -143,7 +158,7 @@ export class UsersService {
         error instanceof Prisma.PrismaClientKnownRequestError &&
         error.code === 'P2025'
       ) {
-        throw new BadRequestException('Ссылка подтверждения недействительна');
+        throw new InvalidVerificationTokenError();
       }
 
       throw error;

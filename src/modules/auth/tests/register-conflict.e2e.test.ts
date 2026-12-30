@@ -38,6 +38,21 @@ describe('Конфликты при регистрации', () => {
     await app.close();
   });
 
+  it('Отклоняет разные пароли до записи пользователя', async () => {
+    user.create.mockClear();
+    const response = await request(app.getHttpServer() as Server)
+      .post('/api/v1/auth/register')
+      .send({ ...input, confirmPassword: 'Другой пароль' })
+      .expect(400);
+
+    expect(response.body).toEqual({
+      statusCode: 400,
+      message: 'Пароли не совпадают',
+      error: 'Bad Request',
+    });
+    expect(user.create).not.toHaveBeenCalled();
+  });
+
   it.each([
     {
       conflict: 'почта занята',

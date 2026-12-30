@@ -68,11 +68,11 @@ checkDelivery('Mailpit получает одно письмо от VORTEX', asyn
   expect(mail.Text.replace(links[0], '').includes(token)).toBe(false);
 });
 
-async function waitForResetMail(recipient: string, previousId?: string) {
+async function waitForResetMail(recipient: string, seen: Set<string>) {
   const deadline = Date.now() + 5000;
   while (Date.now() < deadline) {
     const messages = await findMessages(recipient);
-    const next = messages.find((item) => item.ID !== previousId);
+    const next = messages.find((item) => !seen.has(item.ID));
     if (next) {
       const path = 'message/' + encodeURIComponent(next.ID);
       return { id: next.ID, mail: message.parse(await readMailpit(path)) };
@@ -143,12 +143,13 @@ checkReset(
       await submit(unknown);
       await submit(unverified);
       expect(send.mock.calls.length).toBe(0);
-      let previousId: string | undefined;
+      const seen = new Set<string>();
+      let latestToken = '';
       let previousHash: string | undefined;
       for (let attempt = 0; attempt < 2; attempt++) {
         await submit(verified);
-        const { id, mail } = await waitForResetMail(verified, previousId);
-        previousId = id;
+        const { id, mail } = await waitForResetMail(verified, seen);
+        seen.add(id);
         expect(mail.To).toEqual([{ Address: verified }]);
         expect(mail.From.Address).toBe(config.get('SMTP_FROM'));
         expect(mail.Subject === 'VORTEX — Восстановление пароля').toBe(true);
@@ -167,11 +168,25 @@ checkReset(
         const ttl = row.expiresAt.getTime() - row.createdAt.getTime();
         expect(ttl).toBe(1_800_000);
         previousHash = hash;
+        latestToken = token;
       }
       expect(send.mock.calls.length).toBe(2);
       expect(await findMessages(verified)).toHaveLength(2);
       expect(await findMessages(unverified)).toHaveLength(0);
       expect(await findMessages(unknown)).toHaveLength(0);
+
+      const password = randomBytes(16).toString('hex');
+      await request(server)
+        .post('/api/v1/auth/reset-password')
+        .send({ token: latestToken, password, confirmPassword: password })
+        .expect(204);
+      const { mail } = await waitForResetMail(verified, seen);
+      expect(mail.To).toEqual([{ Address: verified }]);
+      expect(mail.Subject === 'VORTEX — Пароль изменён').toBe(true);
+      expect(mail.Text.includes('сессия завершена')).toBe(true);
+      expect(mail.Text.includes(latestToken)).toBe(false);
+      expect(mail.Text.includes(password)).toBe(false);
+      expect(await findMessages(verified)).toHaveLength(3);
     } finally {
       reset.mockRestore();
       send.mockRestore();

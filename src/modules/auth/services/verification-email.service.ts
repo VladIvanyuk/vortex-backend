@@ -44,6 +44,18 @@ export class VerificationEmailService {
     }
   }
 
+  async sendPasswordChangedEmail(email: string): Promise<void> {
+    await this.transporter.sendMail({
+      from: this.config.get('SMTP_FROM'),
+      to: email,
+      subject: 'VORTEX — Пароль изменён',
+      text: [
+        'Пароль вашего аккаунта VORTEX изменён. Предыдущая сессия завершена.',
+        'Если вы не меняли пароль, проверьте доступ к почте и восстановите пароль на сайте VORTEX.',
+      ].join('\n\n'),
+    });
+  }
+
   async sendPasswordResetEmail(input: VerificationEmail): Promise<void> {
     const origin = this.config.get('FRONTEND_ORIGIN', { infer: true });
     const link = new URL('/reset-password', origin);

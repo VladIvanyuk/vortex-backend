@@ -1,7 +1,6 @@
 import {
   Body,
   Controller,
-  ForbiddenException,
   Get,
   Header,
   HttpCode,
@@ -10,7 +9,6 @@ import {
   Post,
   Req,
   Res,
-  UnauthorizedException,
   UseGuards,
 } from '@nestjs/common';
 import {
@@ -37,7 +35,12 @@ import { AuthenticatedUser } from './dto/authenticated-user.dto';
 import { ForgotPasswordDto } from './dto/forgot-password.dto';
 import { LoginDto } from './dto/login.dto';
 import { RegisterDto } from './dto/register.dto';
+import { ResetPasswordDto } from './dto/reset-password.dto';
 import { VerifyEmailDto } from './dto/verify-email.dto';
+import {
+  EmailNotVerifiedError,
+  InvalidCredentialsError,
+} from './errors/auth.errors';
 import { OriginGuard } from './guards/origin.guard';
 import { readSessionToken } from './helpers/session-cookie';
 import { SessionCookieService } from './services/session-cookie.service';
@@ -84,20 +87,9 @@ export class AuthController {
     const result = await this.auth.login(dto.email, dto.password);
     if (!result.allowed) {
       if (result.code === LoginAccessStatusCode.InvalidCredentials) {
-        throw new UnauthorizedException({
-          statusCode: HttpStatus.UNAUTHORIZED,
-          code: result.code,
-          message: 'Неверная почта или пароль',
-          error: 'Unauthorized',
-        });
+        throw new InvalidCredentialsError();
       }
-
-      throw new ForbiddenException({
-        statusCode: HttpStatus.FORBIDDEN,
-        code: result.code,
-        message: 'Подтвердите электронную почту для входа',
-        error: 'Forbidden',
-      });
+      throw new EmailNotVerifiedError();
     }
 
     this.cookies.set(response, result.session);
@@ -173,6 +165,23 @@ export class AuthController {
     void this.auth.requestPasswordReset(dto.email).catch(() => {
       this.logger.error('Не удалось обработать запрос восстановления пароля');
     });
+  }
+
+  @Public()
+  @Post('reset-password')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @ApiOperation({
+    summary: 'Установка нового пароля по одноразовой ссылке',
+    description: 'Сессия не требуется. После сброса нужно войти заново.',
+  })
+  @ApiNoContentResponse({ description: 'Пароль изменён, сессия отозвана' })
+  @ApiBadRequestResponse({
+    description:
+      'Ошибка валидации, несовпадение паролей или недействительная ссылка (INVALID_PASSWORD_RESET_TOKEN)',
+  })
+  @ApiInternalServerErrorResponse({ description: 'Сбой установки пароля' })
+  resetPassword(@Body() dto: ResetPasswordDto): Promise<void> {
+    return this.auth.resetPassword(dto);
   }
 
   @Post('register')

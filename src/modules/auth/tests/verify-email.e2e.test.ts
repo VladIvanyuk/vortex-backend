@@ -93,6 +93,11 @@ describe('Подтверждение почты по одноразовой сс
     const unknown = tokens.issueToken(new Date(Date.now() + 86_400_000));
     const first = await verify({ token: expired.token }).expect(400);
     const second = await verify({ token: unknown.token }).expect(400);
+    expect(first.body).toEqual({
+      statusCode: 400,
+      message: 'Ссылка подтверждения недействительна',
+      error: 'Bad Request',
+    });
     expect(first.body).toEqual(second.body);
     expect(first.text).not.toContain(expired.token);
     expect(first.text).not.toContain(expired.tokenHash);
