@@ -12,7 +12,7 @@ jest.mock('nodemailer', () => ({
   },
 }));
 
-describe('Отправка письма подтверждения', () => {
+describe('Отправка писем авторизации', () => {
   const config = {
     FRONTEND_ORIGIN: 'https://players.example.test:8443',
     SMTP_HOST: 'smtp.example.test',
@@ -71,6 +71,33 @@ describe('Отправка письма подтверждения', () => {
 
     await expect(service.sendVerificationEmail(input)).rejects.toThrow(
       /^Не удалось отправить письмо подтверждения$/,
+    );
+    expect(mockSendMail).toHaveBeenCalledTimes(1);
+  });
+
+  it('Отправляет одноразовую ссылку восстановления на 30 минут', async () => {
+    await service.sendPasswordResetEmail(input);
+
+    expect(mockSendMail).toHaveBeenCalledTimes(1);
+    const [message] = mockSendMail.mock.calls[0];
+    expect(message.from).toBe(config.SMTP_FROM);
+    expect(message.to).toBe(input.email);
+    expect(message.cc).toBeUndefined();
+    expect(message.bcc).toBeUndefined();
+    expect(message.subject).toBe('VORTEX — Восстановление пароля');
+    const link =
+      config.FRONTEND_ORIGIN + '/reset-password#token=' + input.token;
+    expect(message.text).toContain(link);
+    expect(message.text.replace(link, '')).not.toContain(input.token);
+    expect(message.text).toContain('30 минут');
+    expect(message.text).toContain('один раз');
+  });
+
+  it('Скрывает детали ошибки SMTP при восстановлении пароля', async () => {
+    mockSendMail.mockRejectedValueOnce(new Error('SMTP: ' + input.token));
+
+    await expect(service.sendPasswordResetEmail(input)).rejects.toThrow(
+      /^Не удалось отправить письмо восстановления пароля$/,
     );
     expect(mockSendMail).toHaveBeenCalledTimes(1);
   });

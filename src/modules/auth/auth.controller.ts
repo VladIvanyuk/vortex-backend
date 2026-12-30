@@ -6,6 +6,7 @@ import {
   Header,
   HttpCode,
   HttpStatus,
+  Logger,
   Post,
   Req,
   Res,
@@ -13,6 +14,7 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import {
+  ApiAcceptedResponse,
   ApiBadRequestResponse,
   ApiConflictResponse,
   ApiCookieAuth,
@@ -32,6 +34,7 @@ import { RegistrationErrorCode } from '../users/types/registration-error-code.en
 import { AuthService } from './auth.service';
 import { CurrentUser } from './decorators/current-user.decorator';
 import { AuthenticatedUser } from './dto/authenticated-user.dto';
+import { ForgotPasswordDto } from './dto/forgot-password.dto';
 import { LoginDto } from './dto/login.dto';
 import { RegisterDto } from './dto/register.dto';
 import { VerifyEmailDto } from './dto/verify-email.dto';
@@ -43,6 +46,8 @@ import { LoginAccessStatusCode } from './types/login-access-status-code.enum';
 @ApiTags('Auth')
 @Controller('auth')
 export class AuthController {
+  private readonly logger = new Logger(AuthController.name);
+
   constructor(
     private readonly auth: AuthService,
     private readonly cookies: SessionCookieService,
@@ -148,6 +153,26 @@ export class AuthController {
   ): Promise<void> {
     await this.auth.logout(readSessionToken(request));
     this.cookies.clear(response);
+  }
+
+  @Post('forgot-password')
+  @Public()
+  @HttpCode(HttpStatus.ACCEPTED)
+  @ApiOperation({
+    summary: 'Запрос письма для восстановления пароля',
+    description:
+      'Сессия не требуется. Одноразовая ссылка действует 30 минут и отправляется только на подтверждённую почту.',
+  })
+  @ApiAcceptedResponse({
+    description:
+      'Запрос принят. Ответ пустой для любого корректного адреса и не подтверждает доставку письма.',
+  })
+  @ApiBadRequestResponse({ description: 'Некорректный адрес или тело запроса' })
+  forgotPassword(@Body() dto: ForgotPasswordDto): void {
+    // Не привязываем время ответа к наличию аккаунта и записи токена.
+    void this.auth.requestPasswordReset(dto.email).catch(() => {
+      this.logger.error('Не удалось обработать запрос восстановления пароля');
+    });
   }
 
   @Post('register')

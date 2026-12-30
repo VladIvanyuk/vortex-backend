@@ -43,4 +43,26 @@ export class VerificationEmailService {
       throw new Error('Не удалось отправить письмо подтверждения');
     }
   }
+
+  async sendPasswordResetEmail(input: VerificationEmail): Promise<void> {
+    const origin = this.config.get('FRONTEND_ORIGIN', { infer: true });
+    const link = new URL('/reset-password', origin);
+    link.hash = new URLSearchParams({ token: input.token }).toString();
+
+    try {
+      await this.transporter.sendMail({
+        from: this.config.get('SMTP_FROM'),
+        to: input.email,
+        subject: 'VORTEX — Восстановление пароля',
+        text: [
+          'Чтобы задать новый пароль для аккаунта VORTEX, перейдите по ссылке.',
+          link.href,
+          'Ссылка действует 30 минут. Её можно использовать только один раз.',
+          'Если вы не запрашивали восстановление пароля, проигнорируйте это письмо.',
+        ].join('\n\n'),
+      });
+    } catch {
+      throw new Error('Не удалось отправить письмо восстановления пароля');
+    }
+  }
 }

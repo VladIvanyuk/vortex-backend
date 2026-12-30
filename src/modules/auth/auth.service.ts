@@ -13,6 +13,8 @@ import type {
 import { SessionService } from './services/session.service';
 import { TokenService } from './services/token.service';
 
+const PASSWORD_RESET_TTL_MS = 30 * 60 * 1000;
+
 @Injectable()
 export class AuthService {
   private readonly logger = new Logger(AuthService.name);
@@ -145,6 +147,32 @@ export class AuthService {
 
     const tokenHash = this.hashService.hashToken(token);
     await this.sessionsService.revokeByTokenHash(tokenHash);
+  }
+
+  async requestPasswordReset(email: string): Promise<void> {
+    const token = await this.issuePasswordResetToken(email);
+    if (!token) return;
+
+    // Время ответа на запрос не должно зависеть от скорости SMTP.
+    void this.verificationEmail
+      .sendPasswordResetEmail({ email, token })
+      .catch(() => {
+        this.logger.error('Не удалось отправить письмо восстановления пароля');
+      });
+  }
+
+  async issuePasswordResetToken(email: string): Promise<string | null> {
+    const createdAt = new Date();
+    const expiresAt = new Date(createdAt.getTime() + PASSWORD_RESET_TTL_MS);
+    const { token, tokenHash } = this.tokenService.issueToken(expiresAt);
+
+    const saved = await this.usersService.savePasswordResetToken(email, {
+      tokenHash,
+      createdAt,
+      expiresAt,
+    });
+
+    return saved ? token : null;
   }
 
   async verifyEmail(token: string): Promise<void> {

@@ -5,6 +5,7 @@ import {
 } from '@nestjs/common';
 import {
   EmailVerificationToken,
+  type PasswordResetToken,
   Prisma,
   type User,
 } from '../../generated/prisma/client';
@@ -92,6 +93,28 @@ export class UsersService {
         error: 'Conflict',
       });
     }
+  }
+
+  async savePasswordResetToken(
+    email: string,
+    data: Pick<PasswordResetToken, 'tokenHash' | 'createdAt' | 'expiresAt'>,
+  ): Promise<boolean> {
+    const user = await this.prisma.user.findUnique({
+      where: { email, emailVerifiedAt: { not: null } },
+      select: { id: true },
+    });
+
+    if (!user) return false;
+
+    const { tokenHash, createdAt, expiresAt } = data;
+    await this.prisma.passwordResetToken.upsert({
+      where: { userId: user.id },
+      create: { userId: user.id, tokenHash, createdAt, expiresAt },
+      update: { tokenHash, createdAt, expiresAt },
+      select: { userId: true },
+    });
+
+    return true;
   }
 
   async verifyUserEmail(tokenHash: string) {
